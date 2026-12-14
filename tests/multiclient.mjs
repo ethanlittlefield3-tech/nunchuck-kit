@@ -29,6 +29,7 @@ async function open(name, url, ctxOpts = {}, init) {
   await ctx.addInitScript(() => { if (!localStorage.getItem('nk-quality')) localStorage.setItem('nk-quality', 'low'); });
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage(); page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+  page.setDefaultTimeout(30000 * SLOW); // screenshots too: one waits for the page's next drawn frame, and a slow runner can take a while to draw it
   await page.goto(url, { timeout: 60000 * SLOW });
   try { await page.waitForFunction(() => window.KIT && KIT.net, null, { timeout: 30000 * SLOW }); } catch { } // let each page finish loading before the next opens
   return page;

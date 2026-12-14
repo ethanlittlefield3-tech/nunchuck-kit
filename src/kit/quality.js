@@ -28,9 +28,10 @@ export function createQuality(renderer, { onChange } = {}) {
   Q.L = () => LEVELS[Q.level];
   // call once a frame while a match runs
   Q.tick = (dt, inMatch = true) => {
+    const now = performance.now(); // real time, not dt: the game caps dt, which would make a slow device look faster than it is
     if (!inMatch) { Q._t = 0; Q._n = 0; return; } // loading or in a menu: nothing to judge
-    Q._t += dt; Q._n++; if (Q._t < 4) return;
-    Q.fps = Q._n / Q._t; Q._t = 0; Q._n = 0; if (Q.pick !== 'auto') return;
+    if (!Q._n++) { Q._t = now; return; } const sec = (now - Q._t) / 1000; if (sec < 4) return;
+    Q.fps = (Q._n - 1) / sec; Q._n = 0; if (Q.pick !== 'auto') return;
     if (Q.fps < 45 && Q.level !== 'low') { Q._down = true; Q._up = 0; Q.apply(Q.level === 'high' ? 'med' : 'low'); }
     else if (!Q._down && Q.level !== 'high' && Q.fps > 58) { if (++Q._up >= 3) { Q._up = 0; Q.apply(Q.level === 'low' ? 'med' : 'high'); } }
     else Q._up = 0;
