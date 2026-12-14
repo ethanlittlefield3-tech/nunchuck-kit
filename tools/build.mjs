@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync } from 'node
 const dev = process.argv.includes('--dev');
 const PAGES = [['src/main.js', 'src/shell.html', 'index.html'], ['src/viewer.js', 'src/viewer.html', 'viewer.html']];
 export async function build() {
-  const css = readFileSync('src/kit/ui.css', 'utf8');
+  const css = readFileSync('src/kit/ui.css', 'utf8') + (existsSync('src/game.css') ? '\n' + readFileSync('src/game.css', 'utf8') : ''); // the kit's look, then the game's own
   const title = (readFileSync('src/kit/config.js', 'utf8').match(/title:\s*'([^']+)'/) || [])[1] || 'Nunchuck Studios';
   mkdirSync('dist', { recursive: true }); let main = 0;
   for (const [entry, shell, out] of PAGES) {
