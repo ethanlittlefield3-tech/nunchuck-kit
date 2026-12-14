@@ -64,7 +64,9 @@ export function createLobby({ net, input, settings, onStart, onLeave }) {
   };
   $('nk-join').onclick = join; $('nk-code').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
   $('nk-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
-  $('nk-solo').onclick = () => { enterFullscreenOnPhone(); net.solo(me); L.hide(); onStart({ seed: Math.floor(Math.random() * 1e9), solo: true }); };
+  // ?seed=N: the same world every time (a test run again, a bug report)
+  const newSeed = () => +((/[?&]seed=(\d+)/.exec(location.search) || [])[1]) || Math.floor(Math.random() * 1e9);
+  $('nk-solo').onclick = () => { enterFullscreenOnPhone(); net.solo(me); L.hide(); onStart({ seed: newSeed(), solo: true }); };
 
   // the room
   const roster = () => {
@@ -80,7 +82,7 @@ export function createLobby({ net, input, settings, onStart, onLeave }) {
     const link = net.inviteLink();
     try { if (IS_TOUCH && navigator.share) await navigator.share({ title: CONFIG.title, text: `Join my ${CONFIG.title} room: ${net.code}`, url: link }); else { await navigator.clipboard.writeText(link); $('nk-invite').textContent = 'Copied!'; setTimeout(() => $('nk-invite').textContent = 'Copy invite link', 1500); } } catch (e) { prompt('Send this link to your friends:', link); }
   };
-  $('nk-start').onclick = () => { const seed = Math.floor(Math.random() * 1e9); net.started = true; net.broadcast({ t: 'start', seed }); };
+  $('nk-start').onclick = () => { const seed = newSeed(); net.started = true; net.broadcast({ t: 'start', seed }); };
   net.on('hostmsg', m => { if (m.t === 'start') { L.hide(); onStart({ seed: m.seed, solo: false, msg: m }); } }); // msg: anything else the game put in its start message
   $('nk-leave').onclick = () => { net.leave(); showHome(); onLeave && onLeave(); };
   root.addEventListener('nk-back', () => { if (!room.classList.contains('hide')) $('nk-leave').click(); });

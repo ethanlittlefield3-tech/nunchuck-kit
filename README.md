@@ -24,7 +24,7 @@ What's inside, each in `src/kit/`:
 1. On GitHub, open this repo and press **Use this template > Create a new repository**. Name it after the game, make it **Public**.
 2. In the new repo: **Settings > Pages > Source: GitHub Actions**. Every push runs `npm test` on GitHub (`.github/workflows/ci.yml`); a push to `main` publishes to `https://ethanlittlefield3-tech.github.io/<repo>/` only if the tests pass, so a broken build never goes live.
 3. In `src/kit/config.js` set `title` and a unique `gameId` (so rooms never cross between games).
-4. Replace `src/game.js` with the game. Keep the shape: `createGame(...)` returning `start`, `frame`, `resize`, `onQuality`.
+4. Replace `src/game.js` with the game. Keep the shape: `createGame(...)` returning `start`, `frame(dt, draw)`, `resize`, `onQuality`.
 
 ## Commands
 
@@ -57,6 +57,12 @@ net.on('hostmsg', m => { ... });              // everyone: what the host sent
 A message can be any size: PeerJS refuses a JSON message of 16,300 bytes or more, so the kit sends a long one in pieces and puts it back together on the other side (`sendWhole` in `src/kit/net.js`). Fast messages (`{ fast: true }`) are split the same way, but that channel may lose a piece and with it the whole message: keep those small.
 
 The lobby's Start sends `{ t: 'start', seed }`. A game that needs more in its start (a level, a saved game) broadcasts its own `{ t: 'start', seed, ... }`, and gets the whole message as `msg` in `onStart({ seed, solo, msg })`.
+
+`?seed=N` on the address makes Start (and Solo) use that seed, so a test run or a bug report can have the same world again.
+
+### The clock
+
+`main.js` calls `game.frame(dt, draw)`. A slow machine draws fewer frames, but the game's clock keeps time: a slow frame is made up in up to 8 steps of 50 ms at most, and only the last has `draw` true. So count time by `dt`, never by frames, draw only when `draw` is true, and remember that a `pressed` button is only seen by the first step. (It used to be one step of 50 ms a frame, so at 5 frames a second a whole game ran at a quarter speed: a room of 7 on a test machine with no graphics card runs at 2 to 6.)
 
 ### Input
 

@@ -61,13 +61,16 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
   let last = performance.now();
   const frame = now => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    input.update(dt); couch.update(dt);
-    if (game.running) {
-      if (input.pressed('pause')) setPause(pause.classList.contains('hide'));
-      quality.tick(dt, true); game.frame(dt);
-    } else renderer.clear();
-    stats(dt);
+    // a slow machine draws fewer frames, but the game's clock keeps time: up to 8 steps of 50 ms a frame, and only the last is drawn
+    // (it used to be one step of 50 ms at most, so at 5 frames a second the whole game ran at a quarter speed)
+    const el = Math.min(0.4, (now - last) / 1000), steps = Math.max(1, Math.ceil(el / 0.05 - 1e-6)), dt = el / steps; last = now;
+    for (let k = 0; k < steps; k++) {
+      input.update(dt); couch.update(dt);
+      if (game.running) { if (input.pressed('pause')) setPause(pause.classList.contains('hide')); game.frame(dt, k === steps - 1); }
+      else if (k === steps - 1) renderer.clear();
+    }
+    if (game.running) quality.tick(el, true);
+    stats(el);
   };
   requestAnimationFrame(frame);
   // keep the host's world running while its tab is hidden (browsers pause animation frames there)
