@@ -72,7 +72,9 @@ export function mergeStatic(group) {
 }
 // a small on-screen meter: fps, draw calls, triangles (toggle with ?stats=1 or F3)
 export function statsMeter(renderer, quality) {
-  const d = document.createElement('div'); d.id = 'nk-stats'; document.body.appendChild(d); let on = new URLSearchParams(location.search).has('stats'), t = 0;
+  const d = document.createElement('div'); d.id = 'nk-stats'; document.body.appendChild(d); let on = new URLSearchParams(location.search).has('stats'), t = 0, worst = 0, worstT = 0, shown = 0;
   addEventListener('keydown', e => { if (e.code === 'F3') { on = !on; e.preventDefault(); } });
-  return dt => { d.style.display = on ? 'block' : 'none'; if (!on || (t += dt) < 0.5) return; t = 0; const i = renderer.info.render; d.textContent = `${quality.fps.toFixed(0)} fps · ${quality.level}${quality.pick === 'auto' ? ' (auto)' : ''} · ${i.calls} draws · ${(i.triangles / 1000).toFixed(0)}k tris`; };
+  // (worst: the longest wait for a frame in the last 5 s. A freeze shows up there when the average hides it)
+  return dt => { d.style.display = on ? 'block' : 'none'; worst = Math.max(worst, dt); if ((worstT += dt) > 5) { shown = worst; worst = 0; worstT = 0; } if (!on || (t += dt) < 0.5) return; t = 0; const i = renderer.info.render; d.textContent = `${quality.fps.toFixed(0)} fps · worst frame ${Math.round(Math.max(shown, worst) * 1000)} ms · ${quality.level}${quality.pick === 'auto' ? ' (auto)' : ''} · ${i.calls} draws · ${(i.triangles / 1000).toFixed(0)}k tris`; };
 }
+

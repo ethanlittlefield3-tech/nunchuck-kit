@@ -58,21 +58,37 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
   // the prompts change with the device in use: keys, controller buttons or touch labels
   const hints = () => { hint.innerHTML = `${input.device === 'touch' ? 'Left thumb moves · right thumb looks' : input.device === 'pad' ? '<kbd class="gp gs">LS</kbd> move · <kbd class="gp gs">RS</kbd> look' : '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> look'} · ${input.glyph('jump')} jump · ${input.glyph('shove')} shove · ${input.glyph('sprint')} run`; };
   input.onDevice(hints); hints();
-  let last = performance.now();
+  let last = performance.now(), rafAt = last, seen = last, stepping = false;
   const frame = now => {
     requestAnimationFrame(frame);
     // a slow machine draws fewer frames, but the game's clock keeps time: up to 8 steps of 50 ms a frame, and only the last is drawn
     // (it used to be one step of 50 ms at most, so at 5 frames a second the whole game ran at a quarter speed)
-    const el = Math.min(0.4, (now - last) / 1000), steps = Math.max(1, Math.ceil(el / 0.05 - 1e-6)), dt = el / steps; last = now;
+    const el = Math.min(0.4, Math.max(0.001, (now - last) / 1000)), steps = Math.max(1, Math.ceil(el / 0.05 - 1e-6)), dt = el / steps; last = Math.max(last, now); rafAt = performance.now();
+    stepping = true;
     for (let k = 0; k < steps; k++) {
       input.update(dt); couch.update(dt);
       if (game.running) { if (input.pressed('pause')) setPause(pause.classList.contains('hide')); game.frame(dt, k === steps - 1); }
       else if (k === steps - 1) renderer.clear();
     }
-    if (game.running) quality.tick(el, true);
-    stats(el);
+    stepping = false;
+    // (the quality level and the readout go by the time between two pictures, whoever stepped the game in between)
+    const real = Math.min(2, Math.max(0.001, (now - seen) / 1000)); seen = now;
+    if (game.running) quality.tick(real, true);
+    stats(real);
   };
   requestAnimationFrame(frame);
-  // keep the host's world running while its tab is hidden (browsers pause animation frames there)
-  setInterval(() => { if (document.hidden && game.running && net.host) { input.update(0.1); couch.update(0.1); game.frame(0.1); } }, 100);
+  // The host's world must not wait for the host's picture. A tab that is hidden, behind another window or just slow gets few animation
+  // frames or none, and a hidden page's own timers are held to one a second: the game then crawled along in one-second jumps for everyone
+  // in the room. So whenever animation frames fall behind, the host steps the game without drawing, by the time that really passed. It
+  // is asked to by a worker's timer (a worker's is not held back) and by every message a player sends; the page's own timer is the fallback.
+  const catchUp = () => {
+    if (stepping || !game.running || !net.host || !net.online) return;
+    const now = performance.now(), stalled = now - rafAt > 300, el = (now - last) / 1000; if (el < (stalled ? 0.045 : 0.12)) return;
+    const use = Math.min(1.5, el), steps = Math.ceil(use / 0.05 - 1e-6), dt = use / steps; last = now;
+    stepping = true;
+    try { for (let k = 0; k < steps; k++) { input.update(dt); couch.update(dt); game.frame(dt, false); } } finally { stepping = false; }
+  };
+  net.on('msg', catchUp);
+  try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' }))); w.onmessage = catchUp; } catch (e) { /* no workers here: the timer below does what it can */ }
+  setInterval(() => { if (net.online) catchUp(); else if (document.hidden && game.running && net.host) { input.update(0.1); couch.update(0.1); game.frame(0.1, false); } }, 100); // (alone, a hidden game just ticks over slowly, as it always did)
 })();

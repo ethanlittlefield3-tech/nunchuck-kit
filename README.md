@@ -64,6 +64,10 @@ The lobby's Start sends `{ t: 'start', seed }`. A game that needs more in its st
 
 `main.js` calls `game.frame(dt, draw)`. A slow machine draws fewer frames, but the game's clock keeps time: a slow frame is made up in up to 8 steps of 50 ms at most, and only the last has `draw` true. So count time by `dt`, never by frames, draw only when `draw` is true, and remember that a `pressed` button is only seen by the first step. (It used to be one step of 50 ms a frame, so at 5 frames a second a whole game ran at a quarter speed: a room of 7 on a test machine with no graphics card runs at 2 to 6.)
 
+The host's world does not wait for the host's picture. A tab that is hidden, a window behind another, or a machine that is just slow gets few animation frames or none, and a hidden page's own timers are held to one a second, so a whole room used to crawl along in one-second jumps whenever the host looked at something else. Now, whenever animation frames fall behind, the host steps the game with `draw` false by the time that really passed, asked to by a worker's timer and by every message that comes in (`catchUp` in `main.js`). So never tie anything the room shares to `requestAnimationFrame` or to a page timer. The test browser never hides a tab: to see what a hidden host does, play the browser's rules out in the page (no animation frames, `document.hidden` true, page timers once a second).
+
+`onQuality` must refit anything the game sized from the canvas: a quality level is a pixel ratio, so the canvas buffer changes size without the window doing so. `F3` (or `?stats`) shows the worst frame of the last 5 seconds beside the average: a freeze shows there when the average hides it.
+
 ### Input
 
 ```js
