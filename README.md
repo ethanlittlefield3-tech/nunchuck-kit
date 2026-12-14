@@ -85,7 +85,7 @@ Most players connect directly. A few (strict routers, phones on mobile data) nee
 
 ## Assets
 
-The kit ships a library of 1,042 ready models (furniture, food, nature, suburban houses, survival gear, toy cars and tracks, and 95 animated characters plus a Mixamo bot), 13 realistic texture sets, 2 skies and 100 interface sounds. Browse it at `viewer.html` on the kit's Pages site, then `await lib('pack/name.glb')`, `animator(obj).play('walk')`, `libMaterial('oak_veneer_01', { repeat: [4, 4] })`, `await libSky(renderer, scene, 'meadow_2')`. A game that wants a slim repo can delete `assets/library/` and set `CONFIG.library` to the kit's Pages address. Free CC0 sources (Kenney, Quaternius, Poly Haven, Poly Pizza) and the rules are in [assets/README.md](assets/README.md). Every file gets a line in [assets/LICENSES.md](assets/LICENSES.md).
+The kit ships a library of 1,154 ready models (furniture, household props, food, nature, suburban houses, survival gear, toy cars and tracks, and 95 animated characters plus a Mixamo bot), 13 realistic texture sets, 4 skies and 281 sounds. Browse it at `viewer.html` on the kit's Pages site, then `await lib('pack/name.glb')`, `animator(obj).play('walk')`, `libMaterial('oak_veneer_01', { repeat: [4, 4] })`, `await libSky(renderer, scene, 'meadow_2')`. A game that wants a slim repo can delete `assets/library/` and set `CONFIG.library` to the kit's Pages address. Free CC0 sources (Kenney, Quaternius, Poly Haven, Poly Pizza) and the rules are in [assets/README.md](assets/README.md). Every file gets a line in [assets/LICENSES.md](assets/LICENSES.md).
 
 ## Rules for every studio game
 

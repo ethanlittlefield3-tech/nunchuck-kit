@@ -18,4 +18,5 @@ CC0 needs no credit, but we credit anyway: it costs nothing and it is how we kno
 | `library/audio/kenney-impact/` (130 OGG) | [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney | CC0 1.0 |
 | `library/audio/kenney-rpg/` (51 OGG) | [RPG Audio](https://kenney.nl/assets/rpg-audio) | Kenney | CC0 1.0 |
 | `library/hdri/moonlit_golf_*`, `rogland_clear_night_*` (1K .hdr + preview) | [Poly Haven HDRIs](https://polyhaven.com/hdris) | Poly Haven | CC0 1.0. Shrunk from 4K EXR. The 4K originals stay in the project files |
+| `library/zsky-interior/` (111 models: kitchen, bedroom, office, gym, music, school supplies) | [Ultimate Interior Props Pack](https://poly.pizza/bundle/Ultimate-Interior-Props-Pack-9KfkK2H0ve) | Zsky | **CC BY 4.0: a game that uses these must credit "Zsky" in its credits.** Converted from FBX to GLB and quantized with gltf-transform |
 | `library/catalog.json` | Written by `node tools/catalog.mjs` | Nunchuck Studios | Ours |
