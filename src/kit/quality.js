@@ -61,7 +61,11 @@ export function mergeStatic(group) {
   group.updateMatrixWorld(true); const byMat = new Map();
   group.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
-    const g = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    const g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    // packed (quantized) models keep whole numbers: unpack to plain floats first, or moving them into place wrecks them and they can't be joined
+    for (const k of Object.keys(g.attributes)) { const a = g.attributes[k]; if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c); g.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); }
+    if (!g.attributes.normal) g.computeVertexNormals(); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.applyMatrix4(o.matrixWorld);
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
     const key = o.material.uuid; if (!byMat.has(key)) byMat.set(key, { mat: o.material, geos: [], cast: false, recv: false });
     const e = byMat.get(key); e.geos.push(g); e.cast ||= o.castShadow; e.recv ||= o.receiveShadow;

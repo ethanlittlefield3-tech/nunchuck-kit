@@ -104,6 +104,9 @@ export class Net {
   // call every second or two: measures ping, and drops anyone silent for 15 s (a closed tab can take 30 s to time out in WebRTC)
   pingAll() {
     if (!this.host || !this.online) return; const now = performance.now();
+    // if this tab itself froze for a while (a slow load, a hidden tab), nobody could be heard meanwhile: start everyone's 15 s again rather than drop the whole room
+    if (this._pinged && now - this._pinged > 5000) for (const p of this.players.values()) if (p.seen) p.seen = now;
+    this._pinged = now;
     for (const p of [...this.players.values()]) if (p.id !== this.myId && p.seen && now - p.seen > 15000) { const r = this.conns.get(p.id); this.conns.delete(p.id); try { r && r.rel.close(); } catch (e) { } this._left(p.id); }
     this.broadcast({ t: '_ping', s: now }, { fast: true, self: false });
   }
