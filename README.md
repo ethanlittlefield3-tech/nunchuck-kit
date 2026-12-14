@@ -54,6 +54,10 @@ net.broadcast({ t: 'snap', ... }, { fast: true, self: false });  // host -> ever
 net.on('hostmsg', m => { ... });              // everyone: what the host sent
 ```
 
+A message can be any size: PeerJS refuses a JSON message of 16,300 bytes or more, so the kit sends a long one in pieces and puts it back together on the other side (`sendWhole` in `src/kit/net.js`). Fast messages (`{ fast: true }`) are split the same way, but that channel may lose a piece and with it the whole message: keep those small.
+
+The lobby's Start sends `{ t: 'start', seed }`. A game that needs more in its start (a level, a saved game) broadcasts its own `{ t: 'start', seed, ... }`, and gets the whole message as `msg` in `onStart({ seed, solo, msg })`.
+
 ### Input
 
 ```js

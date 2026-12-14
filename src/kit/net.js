@@ -29,15 +29,32 @@ async function peerOpts() {
   return o;
 }
 
+// PeerJS refuses a JSON message of 16,300 bytes or more: it raises an error on the connection and sends nothing.
+// So a message longer than PART characters goes as numbered pieces and is put back together on the other side.
+// (5,000 characters is under the limit even if every one of them takes three bytes.)
+const PART = 5000;
+function sendWhole(c, m) {
+  const s = JSON.stringify(m); if (s.length <= PART) { c.send(m); return; }
+  const id = (sendWhole.n = (sendWhole.n || 0) + 1), n = Math.ceil(s.length / PART);
+  for (let i = 0; i < n; i++) c.send({ t: '_part', id, i, n, s: s.slice(i * PART, (i + 1) * PART) });
+}
+
 export class Net {
   constructor() {
     this.host = false; this.online = false; this.code = ''; this.myId = 'solo';
     this.players = new Map(); // id -> { id, name, color, ping }
     this.handlers = {}; this.conns = new Map(); this.hostConn = null; this.fastConn = null;
-    this.peer = null; this.bc = null; this.seqOut = 0; this.seqIn = new Map(); this.transport = QS.get('net') === 'local' ? 'local' : 'peer';
+    this.peer = null; this.bc = null; this.seqOut = 0; this.seqIn = new Map(); this.parts = new Map(); this.transport = QS.get('net') === 'local' ? 'local' : 'peer';
   }
   on(ev, fn) { (this.handlers[ev] ||= []).push(fn); return this; }
   emit(ev, ...a) { for (const f of this.handlers[ev] || []) f(...a); }
+  // one piece of a long message from `key`: answers the whole message once its last piece is in, else null
+  _piece(key, m) {
+    let P = this.parts.get(key); if (!P || P.id !== m.id) { P = { id: m.id, got: [], left: m.n | 0 }; this.parts.set(key, P); }
+    if (!(m.i >= 0 && m.i < m.n) || typeof m.s !== 'string' || P.got[m.i] !== undefined) return null;
+    P.got[m.i] = m.s; if (--P.left > 0) return null;
+    this.parts.delete(key); try { return JSON.parse(P.got.join('')); } catch (e) { return null; }
+  }
   get count() { return this.players.size; }
 
   // ----- host -----
@@ -62,13 +79,14 @@ export class Net {
         const fast = c.metadata && c.metadata.ch === 'fast';
         c.on('open', () => { if (fast) { const r = this.conns.get(c.peer); if (r) r.fast = c; else c.close(); } else this.conns.set(c.peer, { rel: c, fast: null }); });
         c.on('data', m => this._hostGot(c.peer, m, fast));
-        if (!fast) { const gone = () => { const r = this.conns.get(c.peer); if (r && r.rel === c) { this.conns.delete(c.peer); this._left(c.peer); } }; c.on('close', gone); c.on('error', gone); }
+        if (!fast) { const gone = () => { const r = this.conns.get(c.peer); if (r && r.rel === c) { this.conns.delete(c.peer); this._left(c.peer); try { c.close(); } catch (e) { } } }; c.on('close', gone); c.on('error', gone); } // (closing it tells the other side it was dropped)
       });
       p.on('disconnected', () => { try { p.reconnect(); } catch (e) { } }); // lost the broker only: existing players keep playing
     });
   }
   _hostGot(from, m, fast) {
     if (!m || typeof m !== 'object') return;
+    if (m.t === '_part') { m = this._piece(from + (fast ? ' fast' : ''), m); if (!m || typeof m !== 'object') return; }
     if (fast && !this._fresh(from, m)) return;
     const pl = this.players.get(from); if (pl) pl.seen = performance.now();
     if (m.t === '_hello') {
@@ -89,7 +107,7 @@ export class Net {
   _roster() { this.broadcast({ t: '_roster', list: [...this.players.values()] }); this.emit('roster'); }
   _raw(id, m, fast) {
     if (this.bc) { this.bc.postMessage({ to: id, m }); return; }
-    const r = this.conns.get(id); if (!r) return; const c = fast && r.fast && r.fast.open ? r.fast : r.rel; if (c && c.open) c.send(m);
+    const r = this.conns.get(id); if (!r) return; const c = fast && r.fast && r.fast.open ? r.fast : r.rel; if (c && c.open) sendWhole(c, m);
   }
   // host -> everyone. fast: snapshots (dropped if late). The host's own copy goes through 'msg' too, so one handler serves all.
   // Phone controllers (players with pad: true) get only the kit's own messages, never game snapshots: couch.js talks to them.
@@ -142,6 +160,7 @@ export class Net {
   _fresh(from, m) { if (!m.q) return true; const last = this.seqIn.get(from) || 0; if (m.q <= last) return false; this.seqIn.set(from, m.q); return true; }
   _clientGot(m, fast) {
     if (!m || typeof m !== 'object') return;
+    if (m.t === '_part') { m = this._piece(fast ? 'host fast' : 'host', m); if (!m || typeof m !== 'object') return; }
     if (fast && !this._fresh('host', m)) return;
     switch (m.t) {
       case '_welcome': this.myId = m.id; this._welcome && this._welcome(this.code); this._welcome = null; return;
@@ -159,7 +178,7 @@ export class Net {
     if (fast) m.q = ++this.seqOut;
     if (this.bc) { this.bc.postMessage({ to: 'host', from: this.myId, m, fast }); return; }
     const c = fast && this.fastConn && this.fastConn.open ? this.fastConn : this.hostConn;
-    if (c && c.open) c.send(m);
+    if (c && c.open) sendWhole(c, m);
   }
 
   // ----- solo: no network, the same API -----
