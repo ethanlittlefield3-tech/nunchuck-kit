@@ -64,8 +64,9 @@ export function createLobby({ net, input, settings, onStart, onLeave }) {
   };
   $('nk-join').onclick = join; $('nk-code').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
   $('nk-code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
-  // ?seed=N: the same world every time (a test run again, a bug report)
-  const newSeed = () => +((/[?&]seed=(\d+)/.exec(location.search) || [])[1]) || Math.floor(Math.random() * 1e9);
+  // ?seed=N: the same world every time (a test run again, a bug report). Read from the address the page was opened with:
+  // opening a room swaps the address for the invite link, which has no seed in it.
+  const SEED = /^\d+$/.test(QS.get('seed') || '') ? +QS.get('seed') : 0, newSeed = () => SEED || Math.floor(Math.random() * 1e9);
   $('nk-solo').onclick = () => { enterFullscreenOnPhone(); net.solo(me); L.hide(); onStart({ seed: newSeed(), solo: true }); };
 
   // the room
