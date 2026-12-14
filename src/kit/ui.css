@@ -67,6 +67,7 @@ kbd.gt, kbd.gs { background: #444; border-radius: 6px; } kbd.tch { background: r
 body:not([data-device="touch"]) #nk-touch .btns, body:not([data-device="touch"]) #nk-touch .stick { opacity: 0; }
 #nk-touch .zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; }
 #nk-touch .zone.l { left: 0; width: 45%; } #nk-touch .zone.r { right: 0; width: 55%; }
+body:not([data-device="touch"]) #nk-touch .zone { pointer-events: none; }
 #nk-touch .stick { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(237, 243, 234, .35); background: rgba(14, 21, 18, .3); display: none; pointer-events: none; }
 #nk-touch .stick.on { display: block; }
 #nk-touch .stick i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px; border-radius: 50%; background: rgba(255, 106, 43, .7); }
