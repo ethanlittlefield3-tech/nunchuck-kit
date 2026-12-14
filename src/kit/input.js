@@ -25,6 +25,10 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
   };
   const setDevice = d => { if (I.device === d) return; I.device = d; document.body.dataset.device = d; I._listeners.forEach(f => f(d)); };
   document.body.dataset.device = I.device;
+  // The touch zones lie over the canvas, so with a mouse (and no pointer lock) they would swallow every click and
+  // move. They only take pointers while the device in use is touch (see ui.css); the first touch or mouse press
+  // anywhere switches over, so a laptop with a touchscreen can use both.
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch') setDevice('touch'); else if (e.pointerType === 'mouse' && I.device === 'touch') setDevice('kbm'); }, true);
   I.onDevice = f => I._listeners.push(f);
 
   // ----- keyboard and mouse -----

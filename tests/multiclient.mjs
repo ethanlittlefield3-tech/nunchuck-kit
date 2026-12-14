@@ -148,6 +148,14 @@ try {
   const again = await Promise.all(all.map(p => waitFor(p, () => !document.getElementById('nk-results') && (KIT.game.endAt - performance.now()) > 60000, null, 8000)));
   ok('Play again closes the results for everyone and restarts the clock', again.every(Boolean), again.map(Number).join(''));
 
+  // ---- a long message: PeerJS refuses JSON of 16,300 bytes or more, so the kit sends it in pieces ----
+  const tell = () => { window.__big = ''; KIT.net.on('hostmsg', m => { if (m.t === 'bigtest') window.__big = [m.d.length, m.d[0], m.d[m.d.length - 1], m.s].join(':'); }); };
+  await Promise.all([friends[0], phone].map(p => kit(p, tell)));
+  await kit(host, () => { window.__up = 0; KIT.net.on('msg', (from, m) => { if (m.t === 'bigup') window.__up = m.d.length; }); KIT.net.broadcast({ t: 'bigtest', d: Array.from({ length: 9000 }, (_, i) => 100000000 + i), s: 'ééé' }); });
+  ok('A message far over 16 KB reaches the players whole', (await Promise.all([friends[0], phone].map(p => waitFor(p, () => window.__big === '9000:100000000:100008999:ééé', null, 15000)))).every(Boolean), await kit(friends[0], () => window.__big));
+  await kit(friends[1], () => KIT.net.send({ t: 'bigup', d: Array.from({ length: 9000 }, (_, i) => 100000000 + i) }));
+  ok('A long message from a player reaches the host whole, and nobody is dropped for it', await waitFor(host, () => window.__up === 9000, null, 15000) && await kit(host, () => KIT.net.players.size === 7));
+
   // ---- leaving ----
   await friends[3].context().close();
   ok('When a player closes the tab the host and others drop them', await waitFor(host, () => KIT.net.players.size === 6 && KIT.game.players.size === 6) && await waitFor(friends[0], () => KIT.game.players.size === 6));

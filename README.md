@@ -24,7 +24,7 @@ What's inside, each in `src/kit/`:
 1. On GitHub, open this repo and press **Use this template > Create a new repository**. Name it after the game, make it **Public**.
 2. In the new repo: **Settings > Pages > Source: GitHub Actions**. Every push runs `npm test` on GitHub (`.github/workflows/ci.yml`); a push to `main` publishes to `https://ethanlittlefield3-tech.github.io/<repo>/` only if the tests pass, so a broken build never goes live.
 3. In `src/kit/config.js` set `title` and a unique `gameId` (so rooms never cross between games).
-4. Replace `src/game.js` with the game. Keep the shape: `createGame(...)` returning `start`, `frame`, `resize`, `onQuality`.
+4. Replace `src/game.js` with the game. Keep the shape: `createGame(...)` returning `start`, `frame(dt, draw)`, `resize`, `onQuality`.
 
 ## Commands
 
@@ -53,6 +53,20 @@ net.broadcast({ t: 'boom', x, z });           // host -> everyone, in order
 net.broadcast({ t: 'snap', ... }, { fast: true, self: false });  // host -> everyone, late ones dropped
 net.on('hostmsg', m => { ... });              // everyone: what the host sent
 ```
+
+A message can be any size: PeerJS refuses a JSON message of 16,300 bytes or more, so the kit sends a long one in pieces and puts it back together on the other side (`sendWhole` in `src/kit/net.js`). Fast messages (`{ fast: true }`) are split the same way, but that channel may lose a piece and with it the whole message: keep those small.
+
+The lobby's Start sends `{ t: 'start', seed }`. A game that needs more in its start (a level, a saved game) broadcasts its own `{ t: 'start', seed, ... }`, and gets the whole message as `msg` in `onStart({ seed, solo, msg })`.
+
+`?seed=N` on the address makes Start (and Solo) use that seed, so a test run or a bug report can have the same world again.
+
+### The clock
+
+`main.js` calls `game.frame(dt, draw)`. A slow machine draws fewer frames, but the game's clock keeps time: a slow frame is made up in up to 8 steps of 50 ms at most, and only the last has `draw` true. So count time by `dt`, never by frames, draw only when `draw` is true, and remember that a `pressed` button is only seen by the first step. (It used to be one step of 50 ms a frame, so at 5 frames a second a whole game ran at a quarter speed: a room of 7 on a test machine with no graphics card runs at 2 to 6.)
+
+The host's world does not wait for the host's picture. A tab that is hidden, a window behind another, or a machine that is just slow gets few animation frames or none, and a hidden page's own timers are held to one a second, so a whole room used to crawl along in one-second jumps whenever the host looked at something else. Now, whenever animation frames fall behind, the host steps the game with `draw` false by the time that really passed, asked to by a worker's timer and by every message that comes in (`catchUp` in `main.js`). So never tie anything the room shares to `requestAnimationFrame` or to a page timer. The test browser never hides a tab: to see what a hidden host does, play the browser's rules out in the page (no animation frames, `document.hidden` true, page timers once a second).
+
+`onQuality` must refit anything the game sized from the canvas: a quality level is a pixel ratio, so the canvas buffer changes size without the window doing so. `F3` (or `?stats`) shows the worst frame of the last 5 seconds beside the average: a freeze shows there when the average hides it.
 
 ### Input
 
