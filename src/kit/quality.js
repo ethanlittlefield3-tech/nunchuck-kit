@@ -60,7 +60,7 @@ export function instanced(geometry, material, transforms, { shadows = true } = {
 // Everything under a group that never moves, merged into as few meshes as it takes. Returns a new group; the old one can be dropped.
 //   bake: materials that are one plain color (no texture, not see-through, not shiny, not glowing) are painted onto the corners
 //         instead, and all share ONE material: a house of 150 paints and woods draws in a handful of calls
-//   cell: also split by place, so what is out of sight is not drawn. A number (cells that many units wide) or c => 'a name for where c is'
+//   cell: also split by place, so what is out of sight is not drawn. A number (cells that many units wide) or c => 'a name for where c is'. Each merged mesh keeps its cell's name in userData.cell
 // mergeStaticAsync does the same in small steps: pass tick, an async function it awaits between steps (see slicer below).
 let BAKED = null;
 export const bakedMaterial = () => BAKED || (BAKED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
@@ -72,7 +72,7 @@ function* mergeSteps(group, { bake = false, cell = 0 } = {}) {
     const g = o.geometry, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, n = pa.count, W = o.matrixWorld;
     const baked = bake && isPlain(o.material), mat = baked ? bakedMaterial() : o.material;
     let where = ''; if (cell) { if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(W).getCenter(c); where = typeof cell === 'function' ? cell(c) : `${Math.floor(c.x / cell)},${Math.floor(c.y / cell)},${Math.floor(c.z / cell)}`; }
-    const key = mat.uuid + '|' + where; let e = parts.get(key); if (!e) parts.set(key, e = { mat, baked, pos: [], nor: [], ext: [], idx: [], count: 0, tris: 0, cast: false, recv: false });
+    const key = mat.uuid + '|' + where; let e = parts.get(key); if (!e) parts.set(key, e = { mat, baked, where, pos: [], nor: [], ext: [], idx: [], count: 0, tris: 0, cast: false, recv: false });
     // read each corner through its attribute, so packed (quantized) models come out at their true size
     const P = new Float32Array(n * 3); let N = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(W); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
@@ -91,7 +91,7 @@ function* mergeSteps(group, { bake = false, cell = 0 } = {}) {
     g.setAttribute('position', new THREE.BufferAttribute(join(e.pos, e.count * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(join(e.nor, e.count * 3), 3));
     if (e.baked) g.setAttribute('color', new THREE.BufferAttribute(join(e.ext, e.count * 3), 3)); else g.setAttribute('uv', new THREE.BufferAttribute(join(e.ext, e.count * 2), 2));
     g.setIndex(new THREE.BufferAttribute(join(e.idx, e.tris, e.count > 65535 ? Uint32Array : Uint16Array), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
-    const m = new THREE.Mesh(g, e.mat); m.castShadow = e.cast; m.receiveShadow = e.recv; out.add(m);
+    const m = new THREE.Mesh(g, e.mat); m.castShadow = e.cast; m.receiveShadow = e.recv; m.userData.cell = e.where; out.add(m); // the cell's name: a game can hide whole places it knows are out of sight
     yield;
   }
   return out;
