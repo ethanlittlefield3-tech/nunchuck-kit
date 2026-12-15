@@ -20,7 +20,7 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
   const I = {
     actions, device: IS_TOUCH ? 'touch' : 'kbm', move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, sens, padSens, invertY,
     enabled: true, locked: false, padIndex: -1, padName: '',
-    _keys: new Set(), _tap: new Set(), _mouse: new Set(), _mtap: new Set(), _touch: new Set(), _now: new Set(), _prev: new Set(),
+    _keys: new Set(), _tap: new Set(), _mouse: new Set(), _mtap: new Set(), _edge: new Set(), _medge: new Set(), _fresh: new Set(), _touch: new Set(), _now: new Set(), _prev: new Set(),
     _mdx: 0, _mdy: 0, _tdx: 0, _tdy: 0, _tmove: { x: 0, y: 0 }, _trig: {}, _padPrev: [], _menu: null, _foc: null, _nav: '', _navT: 0, _listeners: [],
   };
   const setDevice = d => { if (I.device === d) return; I.device = d; document.body.dataset.device = d; I._listeners.forEach(f => f(d)); };
@@ -28,10 +28,10 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
   I.onDevice = f => I._listeners.push(f);
 
   // ----- keyboard and mouse -----
-  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.code !== 'Escape') return; I._keys.add(e.code); I._tap.add(e.code); setDevice('kbm'); if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) if (I._menu == null) e.preventDefault(); });
+  addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.code !== 'Escape') return; I._keys.add(e.code); I._tap.add(e.code); if (!e.repeat) I._edge.add(e.code); setDevice('kbm'); if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) if (I._menu == null) e.preventDefault(); });
   addEventListener('keyup', e => I._keys.delete(e.code));
-  addEventListener('blur', () => { I._keys.clear(); I._mouse.clear(); I._tap.clear(); I._mtap.clear(); });
-  canvas.addEventListener('mousedown', e => { if (e.pointerType === 'touch') return; I._mouse.add(e.button); I._mtap.add(e.button); setDevice('kbm'); if (!I.locked && I.wantLock) I.lockPointer(); });
+  addEventListener('blur', () => { I._keys.clear(); I._mouse.clear(); I._tap.clear(); I._mtap.clear(); I._edge.clear(); I._medge.clear(); });
+  canvas.addEventListener('mousedown', e => { if (e.pointerType === 'touch') return; I._mouse.add(e.button); I._mtap.add(e.button); I._medge.add(e.button); setDevice('kbm'); if (!I.locked && I.wantLock) I.lockPointer(); });
   addEventListener('mouseup', e => I._mouse.delete(e.button));
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => { if (!I.locked) return; I._mdx += e.movementX; I._mdy += e.movementY; setDevice('kbm'); });
@@ -73,7 +73,9 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
       if (a.mouse !== undefined && (I._mouse.has(a.mouse) || I._mtap.has(a.mouse))) I._now.add(name);
       if (I._touch.has(name)) I._now.add(name);
     }
-    I._tap.clear(); I._mtap.clear();
+    // a key let go and pressed again between two frames is a new press, though it never looked up (very slow frames)
+    I._fresh = new Set(); for (const [name, a] of Object.entries(actions)) if ((a.keys && a.keys.some(c => I._edge.has(c))) || (a.mouse !== undefined && I._medge.has(a.mouse))) I._fresh.add(name);
+    I._tap.clear(); I._mtap.clear(); I._edge.clear(); I._medge.clear();
     // touch
     mx += I._tmove.x; my += I._tmove.y; lx += I._tdx * 0.006 * I.sens; ly += I._tdy * 0.006 * I.sens * (I.invertY ? -1 : 1); I._tdx = I._tdy = 0;
     // controller
@@ -101,7 +103,7 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
     if (!I.enabled) { I.move.x = I.move.y = I.look.x = I.look.y = 0; I._now.clear(); }
   };
   I.down = a => I._now.has(a);
-  I.pressed = a => I._now.has(a) && !I._prev.has(a);
+  I.pressed = a => I._now.has(a) && (!I._prev.has(a) || I._fresh.has(a));
   I.released = a => !I._now.has(a) && I._prev.has(a);
 
   // the prompt for an action on the device in use, as HTML

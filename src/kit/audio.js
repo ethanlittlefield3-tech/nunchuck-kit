@@ -22,6 +22,8 @@ const SYN = {
   ding: [['sine', 880, 880, 0.25, 0.3], ['sine', 1320, 1320, 0.2, 0.15]],
   buzz: [['sawtooth', 160, 120, 0.25, 0.2]],
 };
+// a game's own synthesized sound: defineSfx('roar', [['sawtooth', 150, 60, 0.9, 0.5]]) = [wave, from Hz, to Hz, seconds, volume] layers
+export const defineSfx = (name, layers) => { SYN[name] = layers; };
 export function sfx(name, gain = 1, rate = 1) {
   const c = ctx(); if (!c || !A.vol) return; const t = c.currentTime;
   if (A.buf.has(name)) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = A.buf.get(name); s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(A.master); s.start(); return; }

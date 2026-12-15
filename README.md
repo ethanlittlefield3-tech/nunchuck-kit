@@ -9,7 +9,7 @@ What's inside, each in `src/kit/`:
 | `net.js` | Rooms with a 5-letter code and invite links, up to 7 players, host-authoritative. PeerJS (WebRTC) with free TURN support, a fast channel for snapshots, heartbeats, room-full handling, and `Interp` for smooth remote movement |
 | `physics.js` | Rapier physics at a fixed 60 Hz: static level boxes and meshes, crates and balls, a walking character (stairs, slopes, pushing), ray casts |
 | `input.js` | One set of actions for keyboard and mouse (pointer lock), Xbox controller (deadzones, curves, rumble) and touch (floating stick, drag to look, buttons). Prompts that switch with the device. Controller navigation in menus |
-| `quality.js` | Auto / Low / Medium / High with pixel-ratio caps and auto step-down, `instanced()` and `mergeStatic()` to cut draw calls, and an fps / draw-call meter (F3 or `?stats=1`) |
+| `quality.js` | Auto / Low / Medium / High with pixel-ratio caps and auto step-down, `instanced()` and `mergeStatic()` (with `bake` and `cell`, and `mergeStaticAsync()` + `slicer()` for loading without a frozen page) to cut draw calls, and an fps / draw-call meter (F3 or `?stats=1`) |
 | `lobby.js` | Name and color, solo, host, join, copy or share invite link, player list, start, fullscreen, landscape lock on Android and a "turn your phone" screen on iPhone |
 | `splash.js` | The Nunchuck Studios splash, brand Option 12 "Volt in ember" |
 | `ui.js` | The studio's shared screens: Settings (quality, field of view, mouse and controller look speed, invert look, volume, HUD size, screen shake, saved per browser), HUD pieces (bars for health or heat, a compass with markers, a kill/event feed, a round clock, a hit-marker crosshair, prompts that show the right key, button or touch label), the results screen with an MVP card, and toasts. Mouse, touch and controller all work on every screen |
@@ -102,7 +102,7 @@ Most players connect directly. A few (strict routers, phones on mobile data) nee
 
 ## Assets
 
-The kit ships a library of 1,042 ready models (furniture, food, nature, suburban houses, survival gear, toy cars and tracks, and 95 animated characters plus a Mixamo bot), 13 realistic texture sets, 2 skies and 100 interface sounds. Browse it at `viewer.html` on the kit's Pages site, then `await lib('pack/name.glb')`, `animator(obj).play('walk')`, `libMaterial('oak_veneer_01', { repeat: [4, 4] })`, `await libSky(renderer, scene, 'meadow_2')`. A game that wants a slim repo can delete `assets/library/` and set `CONFIG.library` to the kit's Pages address. Free CC0 sources (Kenney, Quaternius, Poly Haven, Poly Pizza) and the rules are in [assets/README.md](assets/README.md). Every file gets a line in [assets/LICENSES.md](assets/LICENSES.md).
+The kit ships a library of 1,154 ready models (furniture, household props, food, nature, suburban houses, survival gear, toy cars and tracks, and 95 animated characters plus a Mixamo bot), 13 realistic texture sets, 4 skies and 281 sounds. Browse it at `viewer.html` on the kit's Pages site, then `await lib('pack/name.glb')`, `animator(obj).play('walk')`, `libMaterial('oak_veneer_01', { repeat: [4, 4] })`, `await libSky(renderer, scene, 'meadow_2')`. A game that wants a slim repo can delete `assets/library/` and set `CONFIG.library` to the kit's Pages address. Free CC0 sources (Kenney, Quaternius, Poly Haven, Poly Pizza) and the rules are in [assets/README.md](assets/README.md). Every file gets a line in [assets/LICENSES.md](assets/LICENSES.md).
 
 ## Rules for every studio game
 

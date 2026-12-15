@@ -17,13 +17,23 @@ export const catalog = () => fetch(libUrl('catalog.json')).then(r => r.json());
 export function fitHeight(obj, height) { const b = new THREE.Box3().setFromObject(obj), h = b.max.y - b.min.y || 1; obj.scale.multiplyScalar(height / h); obj.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(obj); obj.position.y -= b2.min.y; return obj; }
 
 const gltf = new GLTFLoader(), tex = new THREE.TextureLoader(), cache = new Map();
+const ready = (g, shadows = true) => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = shadows === true; o.receiveShadow = true; } }); g.scene.userData.clips = g.animations; return g.scene; };
 // a model, loaded once however often it is asked for. Returns a fresh copy each call (skinned meshes cloned properly)
 export async function model(url, { shadows = true } = {}) {
-  if (!cache.has(url)) cache.set(url, gltf.loadAsync(url).then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = shadows; o.receiveShadow = true; } }); g.scene.userData.clips = g.animations; return g.scene; }));
+  if (!cache.has(url)) cache.set(url, gltf.loadAsync(url).then(g => ready(g, shadows)));
   const src = await cache.get(url), copy = cloneSkinned(src); copy.userData.clips = src.userData.clips; return copy;
 }
-// load many at once with a progress callback (0..1) for a loading bar
-export async function preload(urls, onProgress) { let n = 0; return Promise.all(urls.map(u => model(u).then(m => { onProgress && onProgress(++n / urls.length); return m; }))); }
+// Load many models for a loading bar: onProgress(0..1). The files are fetched side by side but opened ONE at a time, and
+// with tick (kit's slicer) the page keeps drawing in between: fifty files landing at once no longer freeze it.
+export async function preload(urls, onProgress, tick) {
+  const need = [...new Set(urls)].filter(u => !cache.has(u)); let n = 0;
+  const bufs = need.map(u => fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.arrayBuffer(); })); bufs.forEach(p => p.catch(() => { }));
+  for (let i = 0; i < need.length; i++) {
+    const buf = await bufs[i], p = gltf.parseAsync(buf, THREE.LoaderUtils.extractUrlBase(need[i])).then(ready);
+    cache.set(need[i], p); await p; onProgress && onProgress(++n / need.length); if (tick) await tick();
+  }
+  onProgress && onProgress(1);
+}
 export function texture(url, { repeat, srgb = true } = {}) {
   const t = tex.load(url); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } t.anisotropy = 4; return t;

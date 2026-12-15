@@ -40,17 +40,23 @@ export async function createPhysics({ gravity = -20 } = {}) {
   P.remove = body => { P.unlink(body); world.removeRigidBody(body); };
 
   // a box that never moves (floors, walls, ramps). Pass a mesh to use its size and placement, or { size, pos, rot }
-  P.staticBox = ({ mesh, size, pos = [0, 0, 0], rot = [0, 0, 0], friction = 0.8 }) => {
+  P.staticBox = ({ mesh, size, pos = [0, 0, 0], rot = [0, 0, 0], friction = 0.8, groups }) => {
     if (mesh) { mesh.geometry.computeBoundingBox(); const s = mesh.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(mesh.scale); size = [s.x, s.y, s.z]; pos = mesh.position.toArray(); rot = [mesh.rotation.x, mesh.rotation.y, mesh.rotation.z]; }
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot));
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(...pos).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
-    world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setFriction(friction), body); return body;
+    const d = RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setFriction(friction); if (groups != null) d.setCollisionGroups(groups);
+    world.createCollider(d, body); return body;
   };
   // a static triangle mesh from any geometry (imported level pieces): exact but costlier, use boxes where you can
-  P.staticMesh = mesh => {
-    mesh.updateMatrixWorld(); const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), pos = g.attributes.position.array;
-    const idx = g.index ? g.index.array : Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
-    const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed()); world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(pos), new Uint32Array(idx)), body); return body;
+  // groups (optional, on any static shape and on a character): Rapier interaction groups, so some bodies can ignore some shapes
+  P.staticMesh = (mesh, groups) => {
+    // read each corner through the attribute, so packed (quantized) models come out at their true size too
+    mesh.updateMatrixWorld(); const pa = mesh.geometry.attributes.position, n = pa.count, pos = new Float32Array(n * 3), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(mesh.matrixWorld); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
+    const idx = mesh.geometry.index ? Uint32Array.from(mesh.geometry.index.array) : Uint32Array.from({ length: n }, (_, i) => i);
+    if (idx.length < 3 || idx.length % 3 || !pos.every(Number.isFinite)) return null; // lines, points or a broken mesh: nothing to stand on
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed()), d = RAPIER.ColliderDesc.trimesh(pos, idx); if (groups != null) d.setCollisionGroups(groups);
+    world.createCollider(d, body); return body;
   };
   // a box that falls, tumbles and gets pushed. kinematic: true for a client's copy of a host-owned body
   P.box = ({ mesh, size, pos, mass = 1, kinematic = false, friction = 0.7, restitution = 0.1 }) => {
@@ -65,18 +71,18 @@ export async function createPhysics({ gravity = -20 } = {}) {
   };
 
   // ---- a walking character: capsule on Rapier's character controller (steps, slopes, snaps to the ground) ----
-  P.character = ({ pos = [0, 2, 0], radius = 0.4, height = 1.8, step = 0.4, slope = 50, push = true } = {}) => {
+  P.character = ({ pos = [0, 2, 0], radius = 0.4, height = 1.8, step = 0.4, slope = 50, push = true, groups } = {}) => {
     const half = height / 2 - radius;
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos[0], pos[1] + height / 2, pos[2]));
     const col = world.createCollider(RAPIER.ColliderDesc.capsule(half, radius), body);
     const ctl = world.createCharacterController(0.02);
     ctl.enableAutostep(step, 0.2, false); ctl.enableSnapToGround(0.3); ctl.setMaxSlopeClimbAngle(slope * Math.PI / 180); ctl.setMinSlopeSlideAngle((slope + 5) * Math.PI / 180);
     ctl.setApplyImpulsesToDynamicBodies(push); ctl.setCharacterMass(80);
-    const C = { body, col, ctl, vy: 0, grounded: false, height };
+    const C = { body, col, ctl, vy: 0, grounded: false, height, groups };
     // move by a horizontal velocity (m/s) for one step; gravity and jumping are handled here
     C.move = (vx, vz, dt, jump = 0) => {
       if (C.grounded && jump > 0) C.vy = jump; C.vy += gravity * dt; if (C.grounded && C.vy < 0 && !jump) C.vy = -1;
-      ctl.computeColliderMovement(col, { x: vx * dt, y: C.vy * dt, z: vz * dt });
+      ctl.computeColliderMovement(col, { x: vx * dt, y: C.vy * dt, z: vz * dt }, undefined, groups);
       const m = ctl.computedMovement(), t = body.translation(); C.grounded = ctl.computedGrounded();
       if (C.grounded && C.vy < 0) C.vy = 0; if (m.y < C.vy * dt * 0.5 && C.vy > 0) C.vy = 0; // bumped a ceiling
       body.setNextKinematicTranslation({ x: t.x + m.x, y: t.y + m.y, z: t.z + m.z });

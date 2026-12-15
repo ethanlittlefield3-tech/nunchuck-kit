@@ -12,7 +12,8 @@ const PACKS = {
   'kenney-suburban': { name: 'Kenney City Kit (Suburban)', license: 'CC0', url: 'https://kenney.nl/assets/city-kit-suburban' },
   'kenney-survival': { name: 'Kenney Survival Kit', license: 'CC0', url: 'https://kenney.nl/assets/survival-kit' },
   'kenney-food': { name: 'Kenney Food Kit', license: 'CC0', url: 'https://kenney.nl/assets/food-kit' },
-  'mixamo': { name: 'Mixamo Y Bot and animations', license: 'Mixamo (Adobe): free in our games, never shared as raw files', url: 'https://www.mixamo.com' },
+  'zsky-interior': { name: 'Zsky Ultimate Interior Props Pack', license: 'CC BY 4.0 (credit Zsky)', url: 'https://poly.pizza/bundle/Ultimate-Interior-Props-Pack-9KfkK2H0ve' },
+  'mixamo': { name: 'Mixamo Y Bot, the Boss and animations', license: 'Mixamo (Adobe): free in our games, never shared as raw files', url: 'https://www.mixamo.com' },
 };
 function glbJson(file) { const b = readFileSync(file); if (b.readUInt32LE(0) !== 0x46546c67) return null; const len = b.readUInt32LE(12); return JSON.parse(b.toString('utf8', 20, 20 + len)); }
 const SPECIAL = ['textures', 'hdri', 'audio'];
