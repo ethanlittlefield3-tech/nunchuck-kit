@@ -6,11 +6,13 @@
 // Headless Chromium draws with SwiftShader (software), so expect ~10 fps: judge speed by draw calls, not fps.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { serve } from '../tools/serve.mjs';
 const require = createRequire(import.meta.url);
 let playwright; try { playwright = require('playwright'); } catch { playwright = await import('playwright'); }
 const { chromium, devices } = playwright;
+// the quality pick is saved under the game's own id (src/kit/config.js): a game made from this template has another one
+const QKEY = 'nk-quality-' + ((readFileSync(new URL('../src/kit/config.js', import.meta.url), 'utf8').match(/gameId:\s*['"]([^'"]+)['"]/) || [])[1] || 'nk-playground');
 
 const PORT = 8099, BASE = `http://127.0.0.1:${PORT}/?nosplash=1&nofs=1&peerhost=127.0.0.1&peerport=9000&turn=off&test=1`, CODE = 'TESTQ';
 mkdirSync('tests/out', { recursive: true });
@@ -26,7 +28,7 @@ const errors = [];
 async function open(name, url, ctxOpts = {}, init) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, ...ctxOpts });
   // Low quality on every test page: seven software-rendered pages on one machine is a lot
-  await ctx.addInitScript(() => { if (!localStorage.getItem('nk-quality')) localStorage.setItem('nk-quality', 'low'); });
+  await ctx.addInitScript(k => { if (!localStorage.getItem(k)) localStorage.setItem(k, 'low'); }, QKEY);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage(); page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   await page.goto(url, { timeout: 60000 * SLOW });

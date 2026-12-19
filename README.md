@@ -6,10 +6,10 @@ What's inside, each in `src/kit/`:
 
 | File | What it gives you |
 | --- | --- |
-| `net.js` | Rooms with a 5-letter code and invite links, up to 7 players, host-authoritative. PeerJS (WebRTC) with free TURN support, a fast channel for snapshots, heartbeats, room-full handling, and `Interp` for smooth remote movement |
+| `net.js` | Rooms with a 5-letter code and invite links, up to 7 players, host-authoritative. PeerJS (WebRTC) with free TURN support, a fast channel for snapshots, heartbeats, room-full handling, and `Interp` for smooth remote movement. It rides out trouble by itself: a room keeps its code when the host's page is loaded again, the join service is asked again with growing waits when it is out of reach, a slow TURN lookup never holds a room up, and a phone that drops comes back as the same player (see the top of the file) |
 | `physics.js` | Rapier physics at a fixed 60 Hz: static level boxes and meshes, crates and balls, a walking character (stairs, slopes, pushing), ray casts |
 | `input.js` | One set of actions for keyboard and mouse (pointer lock), Xbox controller (deadzones, curves, rumble) and touch (floating stick, drag to look, buttons). Prompts that switch with the device. Controller navigation in menus |
-| `quality.js` | Auto / Low / Medium / High with pixel-ratio caps and auto step-down, `instanced()` and `mergeStatic()` to cut draw calls, and an fps / draw-call meter (F3 or `?stats=1`) |
+| `quality.js` | Auto / Low / Medium / High with pixel-ratio caps, a pixel budget for big screens (a 4K TV is not drawn at 4K) and an auto mode that steps down and back up (`autoq.js`), saved per game, `instanced()` and `mergeStatic()` to cut draw calls, and an fps / draw-call meter (F3 or `?stats=1`) |
 | `lobby.js` | Name and color, solo, host, join, copy or share invite link, player list, start, fullscreen, landscape lock on Android and a "turn your phone" screen on iPhone |
 | `splash.js` | The Nunchuck Studios splash, brand Option 12 "Volt in ember" |
 | `ui.js` | The studio's shared screens: Settings (quality, field of view, mouse and controller look speed, invert look, volume, HUD size, screen shake, saved per browser), HUD pieces (bars for health or heat, a compass with markers, a kill/event feed, a round clock, a hit-marker crosshair, prompts that show the right key, button or touch label), the results screen with an MVP card, and toasts. Mouse, touch and controller all work on every screen |
@@ -65,7 +65,7 @@ Pad buttons use the standard layout names: `A B X Y LB RB LT RT VIEW MENU L3 R3 
 
 ### Phones as controllers (couch mode)
 
-For party games on one big screen. The host's room shows a QR code (turn it off with `couch: false` in `config.js`). A phone that scans it opens `pad.html`, a small page with no 3D, and joins the room as a player marked `pad: true`. It shows a move stick, a look stick and one button for each action with a `touch` label (up to 6, Pause left out), and sends them about 30 times a second.
+For party games on one big screen. The host's room shows a QR code (turn it off with `couch: false` in `config.js`). A phone that scans it opens `pad.html`, a small page with no 3D, and joins the room as a player marked `pad: true`. It shows a move stick, a look stick and one button for each action with a `touch` label (up to 6, Pause left out), and sends them the moment they change (and ten times a second when nothing does, which is how the host knows the phone is still there). A phone that drops joins again by itself and gets its own place back; one that goes quiet lets go of its sticks on the host within a second.
 
 The phone runs no game. The host moves that player's character in its own world:
 
@@ -78,7 +78,7 @@ couch.status(id, { msg: 'Score 3', hp: 0.6 }) // the phone's top bar, at most 5 
 couch.vibrate(id, 40)                 // buzzes Android phones; iPhone browsers can't vibrate
 ```
 
-Phones never get the game's snapshots. Only the host talks to them, through `couch.js`. The sample game shows the whole loop, and `tests/couch.mjs` checks it: a TV and two phones join, walk and shove.
+Phones never get the game's snapshots. Only the host talks to them, through `couch.js`. The sample game shows the whole loop, and `tests/couch.mjs` checks it: a TV and two phones join, walk and shove, then the connection goes wrong (a phone's page loads again, the same phone opens the link twice, a phone goes quiet, the TV's page loads again, the TV's tab is hidden).
 
 ### Screens and HUD
 

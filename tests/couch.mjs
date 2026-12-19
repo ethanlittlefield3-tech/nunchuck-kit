@@ -3,13 +3,15 @@
 // their characters on the host's screen. Usage: npm test (or node tests/couch.mjs after npm run build).
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { serve } from '../tools/serve.mjs';
 const require = createRequire(import.meta.url);
 let playwright; try { playwright = require('playwright'); } catch { playwright = await import('playwright'); }
 const { chromium, devices } = playwright;
+// the quality pick is saved under the game's own id (src/kit/config.js): a game made from this template has another one
+const QKEY = 'nk-quality-' + ((readFileSync(new URL('../src/kit/config.js', import.meta.url), 'utf8').match(/gameId:\s*['"]([^'"]+)['"]/) || [])[1] || 'nk-playground');
 
-const PORT = 8098, PEER = 9001, Q = `nosplash=1&nofs=1&peerhost=127.0.0.1&peerport=${PEER}&turn=off&test=1`, CODE = 'COUCH';
+const PORT = 8098, PEER = 9001, Q = `nosplash=1&nofs=1&peerhost=127.0.0.1&peerport=${PEER}&turn=off&test=1`; let CODE = '';
 const SLOW = Math.max(1, +process.env.TEST_SLOW || 1);
 mkdirSync('tests/out', { recursive: true });
 const peer = spawn(process.execPath, ['tools/peerserver.cjs'], { stdio: 'ignore', env: { ...process.env, PORT: String(PEER) } });
@@ -19,9 +21,21 @@ await new Promise(r => setTimeout(r, 800));
 const results = []; const ok = (name, pass, info = '') => { results.push(pass); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${info ? '  (' + info + ')' : ''}`); };
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
-async function open(name, url, ctxOpts = {}) {
+// A tab nobody can see, played out by the browser's own rules (a headless page is never hidden): no animation frames,
+// the page's clocks slowed to one tick a second, and the page told it is hidden. __sight(frames, clock, hidden) sets each.
+const sightInit = () => {
+  const raf = window.requestAnimationFrame.bind(window), si = window.setInterval.bind(window); let parked = [], noraf = false, slow = false;
+  window.requestAnimationFrame = cb => { if (noraf) { parked.push(cb); return 0; } return raf(cb); };
+  window.setInterval = (fn, ms, ...a) => { let at = 0; return si((...b) => { if (slow && ms < 1000) { const now = performance.now(); if (now - at < 1000) return; at = now; } fn(...b); }, ms, ...a); };
+  window.__sight = (frames, clock, hidden) => {
+    noraf = !frames; slow = !clock; if (frames) { const p = parked; parked = []; p.forEach(cb => raf(cb)); }
+    Object.defineProperty(document, 'hidden', { get: () => !!hidden, configurable: true }); Object.defineProperty(document, 'visibilityState', { get: () => hidden ? 'hidden' : 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange'));
+  };
+};
+async function open(name, url, ctxOpts = {}, init = null) {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, ...ctxOpts });
-  await ctx.addInitScript(() => { if (!localStorage.getItem('nk-quality')) localStorage.setItem('nk-quality', 'low'); });
+  await ctx.addInitScript(k => { if (!localStorage.getItem(k)) localStorage.setItem(k, 'low'); }, QKEY);
+  if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage(); page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   await page.goto(url, { timeout: 60000 * SLOW }); return page;
 }
@@ -29,11 +43,12 @@ const waitFor = async (page, fn, arg, ms = 45000) => { try { await page.waitForF
 const phonePos = (host, name) => host.evaluate(n => { const p = [...KIT.net.players.values()].find(p => p.name === n); const P = p && KIT.game.players.get(p.id); return P && P.last ? [P.last.x, P.last.z] : null; }, name);
 
 try {
-  const tv = await open('tv', `http://127.0.0.1:${PORT}/?${Q}&autohost=1&name=TV&code=${CODE}`);
-  ok('The TV opens a room', await waitFor(tv, c => window.KIT && KIT.net.code === c, CODE));
+  const tvUrl = `http://127.0.0.1:${PORT}/?${Q}&autohost=1&name=TV`;
+  const tv = await open('tv', tvUrl, {}, sightInit);
+  ok('The TV opens a room', await waitFor(tv, () => window.KIT && /^[A-Z2-9]{5}$/.test(KIT.net.code || '') && KIT.net.brokerUp)); CODE = await tv.evaluate(() => KIT.net.code);
   ok('The room screen shows a QR code for phones', await waitFor(tv, () => !!document.querySelector('#nk-qrimg svg path')));
   const link = await tv.evaluate(() => KIT.net.padLink());
-  ok('The QR code opens pad.html with the room code', /\/pad\.html\?room=COUCH/.test(link), link);
+  ok('The QR code opens pad.html with the room code', link.includes('/pad.html?room=' + CODE), link);
   await tv.screenshot({ path: 'tests/out/couch-tv-lobby.png' });
 
   // the phones open the QR link (plus the test's local broker settings)
@@ -59,6 +74,11 @@ try {
   const after = await phonePos(tv, 'Thumbs');
   ok('Holding the phone\'s stick walks its character on the TV', moved, `${before} -> ${after}`);
 
+  // the host's tab goes behind another one: the world must keep its pace for everyone else
+  { const t1 = await tv.evaluate(() => KIT.game.t), at = Date.now(); await tv.evaluate(() => window.__sight(false, false, true));
+    const got = await waitFor(tv, t => KIT.game.t >= t + 3, t1, 20000), took = Date.now() - at; await tv.evaluate(() => window.__sight(true, true, false));
+    ok('The host\'s tab hidden behind another: its world keeps real time (3 seconds of the match take about 3 seconds, not 30)', got && took >= 2000 && took < 6500, took + ' ms'); }
+
   // a quick tap on SHOVE is counted even if it is shorter than one packet
   await p2.evaluate(() => { const b = document.querySelector('#pbtns button:nth-child(2)'), o = { bubbles: true, pointerId: 7, pointerType: 'touch' }; b.dispatchEvent(new PointerEvent('pointerdown', o)); b.dispatchEvent(new PointerEvent('pointerup', o)); });
   ok('A quick tap on SHOVE shoves on the TV', await waitFor(tv, () => { const p = [...KIT.net.players.values()].find(p => p.name === 'Pocket'); const s = p && KIT.game.scores[p.id]; return s && s.shoves >= 1; }));
@@ -66,9 +86,32 @@ try {
   ok('Phones are not sent the game\'s snapshots', (await p1.evaluate(() => window.__snaps)) === 0);
   await tv.screenshot({ path: 'tests/out/couch-tv-match.png' });
 
+  // ----- the connection going wrong -----
+  const inMatch = n => waitFor(tv, n => [...KIT.net.players.values()].filter(p => p.pad).length === n && [...KIT.game.players.values()].filter(P => P.ch).length === n, n);
+  const playing = p => waitFor(p, () => document.body.classList.contains('playing') && !document.body.classList.contains('lost') && !!PAD.net && PAD.net.online);
+  // a phone whose page loads again (a pull to refresh, the browser threw the page out) is the same player
+  await p1.reload();
+  ok('A phone that reloads its page is back by itself: still two phones in the match, one of them Thumbs', await playing(p1) && await inMatch(2) && await tv.evaluate(() => [...KIT.net.players.values()].filter(p => p.name === 'Thumbs').length === 1));
+  // the same phone opens the link a second time (another tab): the new page takes the old one's place at once
+  const p1b = await p1.context().newPage(); p1b.on('pageerror', e => errors.push(`phone1b: ${e.message}`)); await p1b.goto(phoneUrl('Thumbs'));
+  ok('The same phone opening the link again takes its own place: still two phones', await playing(p1b) && await inMatch(2));
+  ok('...and the old page says where the game went, without fighting for the place back', await waitFor(p1, () => document.body.classList.contains('lost') && /Play on this page/.test(document.getElementById('prejoin').textContent)) && !(await waitFor(tv, () => [...KIT.net.players.values()].filter(p => p.pad).length !== 2, null, 3000)), await p1.evaluate(() => document.getElementById('plostwhy').textContent));
+  // a phone whose link dies without a word (asleep, out of wifi) lets go of its stick at once
+  { const z = await p2.locator('#zl').boundingBox(), cx = z.x + z.width / 2, cy = z.y + z.height / 2; await p2.mouse.move(cx, cy); await p2.mouse.down(); await p2.mouse.move(cx, cy - 60, { steps: 4 });
+    const held = () => tv.evaluate(() => { const p = [...KIT.net.players.values()].find(p => p.name === 'Pocket'), P = p && KIT.couch.pad(p.id); return P ? Math.hypot(P.move.x, P.move.y) : -1; });
+    await waitFor(tv, () => { const p = [...KIT.net.players.values()].find(p => p.name === 'Pocket'), P = p && KIT.couch.pad(p.id); return P && Math.hypot(P.move.x, P.move.y) > 0.8; }, null, 5000); const before = await held();
+    await p2.evaluate(() => { const n = PAD.net; n.send = () => { }; }); // the phone goes quiet with its stick held
+    const let2 = await waitFor(tv, () => { const p = [...KIT.net.players.values()].find(p => p.name === 'Pocket'), P = p && KIT.couch.pad(p.id); return P && Math.hypot(P.move.x, P.move.y) === 0; }, null, 2500);
+    ok('A phone that goes quiet with its stick held: the TV lets the stick go within two seconds', before > 0.8 && let2, `${before} -> ${await held()}`); await p2.mouse.up(); }
+
   // a phone that closes is dropped
   await p2.context().close();
   ok('A phone that leaves is dropped from the match', await waitFor(tv, () => [...KIT.game.players.values()].filter(P => P.ch).length === 1));
+
+  // the TV's page is loaded again (somebody hit refresh): the room keeps its code, and the phone finds it by itself
+  await tv.goto(tvUrl);
+  ok('The TV\'s page loaded again opens the same room code', await waitFor(tv, c => window.KIT && KIT.net.code === c && KIT.net.brokerUp, CODE), await tv.evaluate(() => window.KIT && KIT.net.code));
+  ok('...and the phone joins it again by itself', await waitFor(tv, () => [...KIT.net.players.values()].filter(p => p.pad && p.name === 'Thumbs').length === 1, null, 60000) && await playing(p1b));
   ok('No page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) { ok('Test ran to the end', false, e.message); }
 finally { await browser.close(); http.close(); peer.kill(); }

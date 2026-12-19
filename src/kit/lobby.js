@@ -55,7 +55,8 @@ export function createLobby({ net, input, settings, onStart, onLeave }) {
   const showHome = () => { room.classList.add('hide'); home.classList.remove('hide'); input.menu(home); busy(false); };
   $('nk-host').onclick = async () => {
     err.textContent = ''; busy(true); enterFullscreenOnPhone();
-    try { await net.hostRoom(me); showRoom(); history.replaceState(null, '', net.inviteLink()); } catch (e) { err.textContent = 'Could not open a room: ' + e; busy(false); }
+    // (hostRoom gives up waiting after 8 s but would keep trying behind the menu: leave() stops that, so Host can be pressed again)
+    try { await net.hostRoom(me); showRoom(); history.replaceState(null, '', net.inviteLink()); } catch (e) { net.leave(); err.textContent = e === 'timeout' ? 'Could not open a room: the join service did not answer. Check the internet and try again.' : 'Could not open a room: ' + e; busy(false); }
   };
   const join = async () => {
     const code = $('nk-code').value.trim().toUpperCase(); if (code.length < 4) { err.textContent = 'Type the 5-letter code from the host.'; return; }

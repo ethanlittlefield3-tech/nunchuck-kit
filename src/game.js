@@ -153,7 +153,7 @@ export function createGame({ renderer, physics, net, input, quality, hud, settin
   const r3 = v => Math.round(v * 1000) / 1000;
 
   // ----- every frame -----
-  G.frame = dt => {
+  G.frame = (dt, draw = true) => { // draw false: the world moves on and nothing is drawn (the host's tab is hidden)
     if (!G.running) return;
     G.t += dt;
     // look
@@ -222,7 +222,7 @@ export function createGame({ renderer, physics, net, input, quality, hud, settin
     if (G.shake > 0 && G.shakeOn) { cam.position.x += (Math.random() - 0.5) * G.shake * 0.3; cam.position.y += (Math.random() - 0.5) * G.shake * 0.3; } G.shake = Math.max(0, G.shake - dt * 2);
     sun.position.set(f.x + 20, 30, f.z + 12); sun.target.position.set(f.x, 0, f.z);
     if (f.y < -20) G.me.teleport(0, 3, 0); // fell out of the world
-    renderer.render(scene, cam); G.lastDraws = renderer.info.render.calls;
+    if (draw) { renderer.render(scene, cam); G.lastDraws = renderer.info.render.calls; }
   };
   G.stop = () => { G.running = false; document.body.classList.remove('nk-ingame'); input.wantLock = false; input.showTouch(false); input.unlockPointer(); };
   G.onSettings = S => { cam.fov = S.fov; cam.updateProjectionMatrix(); G.shakeOn = S.shake; };

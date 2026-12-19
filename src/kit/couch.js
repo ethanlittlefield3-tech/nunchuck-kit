@@ -1,6 +1,6 @@
 // ---------- couch: phones as controllers for a game on a TV or laptop ----------
 // The TV (or laptop) hosts the room and shows a QR code. A phone scans it, opens pad.html and joins the room as a
-// player with pad: true. The phone runs no game: it sends its sticks and buttons ~30 times a second, and the host
+// player with pad: true. The phone runs no game: it sends its sticks and buttons the moment they change, and the host
 // moves that player in its own world, like any other thing it simulates.
 //
 //   const couch = createCouch({ net, actions: ACTIONS });   // on every machine; only the host uses it
@@ -11,9 +11,11 @@
 //   couch.vibrate(id, 40)                                   // buzz the phone (Android; iPhone browsers can't)
 //
 // The phone shows one button per action that has a touch label (pause is left out), in ACTIONS order.
+// A phone that stops talking (asleep, out of wifi) reads as sticks at rest and no button held, at once.
 import { CONFIG } from './config.js';
 
 const clamp = v => Math.max(-1, Math.min(1, +v || 0));
+const STALE = 1000; // ms. A phone repeats where its sticks are at least 4 times a second, so a whole second of nothing is no hiccup of the wifi: it is asleep or out of reach
 
 export function createCouch({ net, actions = {}, look = true, lookSpeed = 2.6 } = {}) {
   const buttons = Object.entries(actions).filter(([k, a]) => a.touch && k !== 'pause').slice(0, 6).map(([k, a]) => ({ a: k, label: a.touch }));
@@ -48,6 +50,8 @@ export function createCouch({ net, actions = {}, look = true, lookSpeed = 2.6 } 
     update(dt) {
       const now = performance.now();
       for (const P of pads.values()) {
+        // a phone that went quiet lets go of everything: its last stick kept steering for 15 s, until the host gave up on it
+        if (P.seen && now - P.seen > STALE && (P._b || P.move.x || P.move.y || P._lx || P._ly)) { P.move.x = P.move.y = P._lx = P._ly = 0; P._b = 0; }
         P._press = ((P._b | P._taps) & ~P._prev) | P._taps; P._rel = P._prev & ~P._b; P._prev = P._b; P._taps = 0;
         P.look.x = P._lx * lookSpeed * dt; P.look.y = P._ly * lookSpeed * 0.7 * dt;
         if (P._dirty && now - P._sentAt > 200) { net.sendTo(P.id, { t: 'padfb', ...P._dirty }); P._dirty = null; P._sentAt = now; }

@@ -26,7 +26,7 @@ if (!TEST) for (const [n, f] of [['click', 'click_002'], ['back', 'back_001'], [
 // a soft click on every button, for mouse, touch and controller alike
 addEventListener('click', e => { if (e.target.closest('button')) sfx('click', 0.5); }, true);
 
-const fit = () => { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); game && game.resize(w, h); };
+const fit = () => { const w = innerWidth, h = innerHeight; quality.fit(); renderer.setSize(w, h, false); game && game.resize(w, h); }; // (the picture's pixel budget depends on the window's size)
 addEventListener('resize', fit);
 
 // pause: Esc or the Menu button. The match keeps running for everyone else.
@@ -70,6 +70,13 @@ document.addEventListener('pointerlockchange', () => { if (!document.pointerLock
     stats(dt);
   };
   requestAnimationFrame(frame);
-  // keep the host's world running while its tab is hidden (browsers pause animation frames there)
-  setInterval(() => { if (document.hidden && game.running && net.host) { input.update(0.1); couch.update(0.1); game.frame(0.1); } }, 100);
+  // Keep the host's world running while its tab is hidden. Browsers pause animation frames there and slow this clock
+  // down to one tick a second, so the steps are made up from the time that really passed (the world used to run at a
+  // tenth of its speed for everyone while the host looked at another tab). Nothing is drawn: nobody is looking.
+  let hid = performance.now();
+  setInterval(() => {
+    const now = performance.now(), gap = Math.min(1.5, (now - hid) / 1000); hid = now;
+    if (!(document.hidden && game.running && net.host)) return;
+    for (let n = Math.max(1, Math.round(gap / 0.05)); n-- > 0;) { input.update(0.05); couch.update(0.05); game.frame(0.05, false); }
+  }, 100);
 })();
