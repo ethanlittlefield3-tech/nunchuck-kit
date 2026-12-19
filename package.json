@@ -8,7 +8,7 @@
     "dev": "node tools/dev.mjs",
     "build": "node tools/build.mjs",
     "peer": "node tools/peerserver.cjs",
-    "test": "node tools/build.mjs && node tests/multiclient.mjs && node tests/couch.mjs"
+    "test": "node --test tests/logic.test.mjs && node tools/build.mjs && node tests/multiclient.mjs && node tests/couch.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

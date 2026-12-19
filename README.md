@@ -32,7 +32,7 @@ What's inside, each in `src/kit/`:
 npm install            # once
 npm run dev            # http://localhost:8080, rebuilds on save. Add ?net=local to play a room across tabs with no internet
 npm run build          # dist/index.html (the game, one file), dist/viewer.html (asset browser) + dist/assets/
-npm test               # build, then a headless room of 7: 4 keyboard players, 1 controller, 1 phone, an 8th turned away, pause and settings, scoring, results and Play again (23 checks)
+npm test               # the rules that need no browser (tests/logic.test.mjs), build, then a headless room of 7: 4 keyboard players, 1 controller, 1 phone, an 8th turned away, pause and settings, scoring, results and Play again (23 checks)
 ```
 
 `npm test` needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium` on your own machine). It writes screenshots to `tests/out/`.
@@ -78,7 +78,7 @@ couch.status(id, { msg: 'Score 3', hp: 0.6 }) // the phone's top bar, at most 5 
 couch.vibrate(id, 40)                 // buzzes Android phones; iPhone browsers can't vibrate
 ```
 
-Phones never get the game's snapshots. Only the host talks to them, through `couch.js`. The sample game shows the whole loop, and `tests/couch.mjs` checks it: a TV and two phones join, walk and shove, then the connection goes wrong (a phone's page loads again, the same phone opens the link twice, a phone goes quiet, the TV's page loads again, the TV's tab is hidden).
+Phones never get the game's snapshots. Only the host talks to them, through `couch.js`. The sample game shows the whole loop, and `tests/couch.mjs` checks it: a TV and two phones join, walk and shove, then the connection goes wrong (a phone's page loads again, the same phone opens the link twice, the TV's page freezes for seconds with a thumb on a button, a phone goes quiet, the TV's page loads again, the TV's tab is hidden).
 
 ### Screens and HUD
 

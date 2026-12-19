@@ -96,6 +96,19 @@ try {
   const p1b = await p1.context().newPage(); p1b.on('pageerror', e => errors.push(`phone1b: ${e.message}`)); await p1b.goto(phoneUrl('Thumbs'));
   ok('The same phone opening the link again takes its own place: still two phones', await playing(p1b) && await inMatch(2));
   ok('...and the old page says where the game went, without fighting for the place back', await waitFor(p1, () => document.body.classList.contains('lost') && /Play on this page/.test(document.getElementById('prejoin').textContent)) && !(await waitFor(tv, () => [...KIT.net.players.values()].filter(p => p.pad).length !== 2, null, 3000)), await p1.evaluate(() => document.getElementById('plostwhy').textContent));
+  // The host's page freezes for a second or three while a thumb holds the stick and a button: the host keeps them held.
+  // (The phone's words are only queued up behind the freeze. Counted as a phone gone quiet, the button let go and pressed
+  // again by itself.)
+  { const z = await p2.locator('#zl').boundingBox(), cx = z.x + z.width / 2, cy = z.y + z.height / 2; await p2.mouse.move(cx, cy); await p2.mouse.down(); await p2.mouse.move(cx, cy - 60, { steps: 4 });
+    await p2.locator('#pbtns button[data-i="0"]').dispatchEvent('pointerdown', { pointerId: 77, pointerType: 'touch', bubbles: true });
+    const heldOn = await waitFor(tv, () => { const p = [...KIT.net.players.values()].find(p => p.name === 'Pocket'), P = p && KIT.couch.pad(p.id); return !!P && P._b !== 0 && Math.hypot(P.move.x, P.move.y) > 0.8; }, null, 5000);
+    await tv.evaluate(() => { const C = KIT.couch, up = C.update, p = [...KIT.net.players.values()].find(p => p.name === 'Pocket'), P = C.pad(p.id); window.__flips = []; let last = '';
+      C.update = dt => { up.call(C, dt); const k = (P._b ? 'held' : 'let go') + (P._press ? ', pressed' : '') + (Math.hypot(P.move.x, P.move.y) > 0.8 ? '' : ', stick at rest'); if (k !== last) { last = k; window.__flips.push(k); } }; window.__unspy = () => { C.update = up; }; });
+    await tv.waitForTimeout(400);
+    for (const ms of [1500, 3000]) await tv.evaluate(ms => new Promise(res => setTimeout(() => { const t = performance.now(); while (performance.now() - t < ms) { } setTimeout(res, 900); }, 0)), ms);
+    const flips = await tv.evaluate(() => { window.__unspy(); return window.__flips; });
+    ok('A host that freezes for a second or three keeps a held button and a held stick held (they let go and pressed again by themselves)', heldOn && flips.join() === 'held', flips.join(' > '));
+    await p2.evaluate(() => dispatchEvent(new PointerEvent('pointerup', { pointerId: 77, pointerType: 'touch', bubbles: true }))); await p2.mouse.up(); await tv.waitForTimeout(300); }
   // a phone whose link dies without a word (asleep, out of wifi) lets go of its stick at once
   { const z = await p2.locator('#zl').boundingBox(), cx = z.x + z.width / 2, cy = z.y + z.height / 2; await p2.mouse.move(cx, cy); await p2.mouse.down(); await p2.mouse.move(cx, cy - 60, { steps: 4 });
     const held = () => tv.evaluate(() => { const p = [...KIT.net.players.values()].find(p => p.name === 'Pocket'), P = p && KIT.couch.pad(p.id); return P ? Math.hypot(P.move.x, P.move.y) : -1; });
