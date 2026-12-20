@@ -40,6 +40,20 @@ const CLICK = { force: true, timeout: 30000 * SLOW };
 const kit = (page, fn, arg) => page.evaluate(fn, arg);
 const waitFor = async (page, fn, arg, ms = 45000) => { try { await page.waitForFunction(fn, arg, { timeout: ms * SLOW, polling: 200 }); return true; } catch { return false; } };
 
+// ----- zoom on a phone (see src/kit/nozoom.js) -----
+const zoomOf = p => p.evaluate(() => Math.round(document.documentElement.clientWidth / visualViewport.width * 100) / 100);
+// a browser that ignores what the page asks for, as Safari does on an iPhone: no scale limits, no touch-action
+const likeSafari = async p => { await p.evaluate(() => { document.querySelector('meta[name=viewport]').content = 'width=device-width,initial-scale=1'; const s = document.createElement('style'); s.textContent = '*{touch-action:auto!important}'; document.head.appendChild(s); }); await drawn(p); };
+const touch = (cdp, type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+// what the fingers did reaches the page's own numbers with its next frame: wait for two of them, however slowly the machine draws
+const drawn = async p => { await p.waitForTimeout(350); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))); };
+// two real fingers on a line through x, y, from d0 to d1 px from the middle (apart, or together)
+const pinch = async (p, cdp, x, y, d0, d1) => {
+  const pts = d => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }];
+  await touch(cdp, 'touchStart', pts(d0)); for (let i = 1; i <= 12; i++) { await touch(cdp, 'touchMove', pts(d0 + (d1 - d0) * i / 12)); await p.waitForTimeout(16); }
+  await touch(cdp, 'touchEnd', []); await drawn(p);
+};
+
 try {
   // ---- host and 6 friends ----
   const host = await open('host', `${BASE}&autohost=1&name=Host&code=${CODE}`);
@@ -149,6 +163,25 @@ try {
   await host.waitForTimeout(900 * SLOW); await host.click('#nk-results [data-v="again"]', CLICK);
   const again = await Promise.all(all.map(p => waitFor(p, () => !document.getElementById('nk-results') && (KIT.game.endAt - performance.now()) > 60000, null, 8000)));
   ok('Play again closes the results for everyone and restarts the clock', again.every(Boolean), again.map(Number).join(''));
+
+  // ---- phone: no zoom by accident (src/kit/nozoom.js) ----
+  // Two thumbs are a pinch to the phone's browser, and an iPhone ignores what the page says about zooming. The test
+  // browser obeys the page, so the page's own settings are taken away first.
+  {
+    await waitFor(phone, () => document.getElementById('nk-touch').classList.contains('on') && KIT.game.running, null, 10000);
+    await likeSafari(phone);
+    const yaw0 = await kit(phone, () => KIT.game.yaw);
+    await touch(cdp, 'touchStart', [{ x: 150, y: 300, id: 1 }]); await touch(cdp, 'touchStart', [{ x: 150, y: 300, id: 1 }, { x: 500, y: 150, id: 2 }]);
+    for (let i = 1; i <= 10; i++) { await touch(cdp, 'touchMove', [{ x: 150 - i * 6, y: 300, id: 1 }, { x: 500 + i * 10, y: 150, id: 2 }]); await phone.waitForTimeout(30); }
+    const both = await waitFor(phone, y => KIT.input._tmove.x < -0.5 && Math.abs(KIT.game.yaw - y) > 0.05, yaw0, 5000), was = await kit(phone, () => KIT.input._tmove.x.toFixed(2) + ' ' + KIT.game.yaw.toFixed(2));
+    await touch(cdp, 'touchEnd', []); await drawn(phone);
+    ok('On a phone, the stick thumb and the look thumb moving apart do not zoom the game, and both keep working', both && (await zoomOf(phone)) === 1, `zoom ${await zoomOf(phone)}, stick and view: ${was} (view was ${yaw0.toFixed(2)})`);
+    // zoomed anyway: a pinch the page never sees as touches
+    await cdp.send('Input.synthesizePinchGesture', { x: 430, y: 180, scaleFactor: 2, relativeSpeed: 800 });
+    const bar = await waitFor(phone, () => { const b = document.getElementById('nk-unzoom'); return !!b && /Pinch two fingers together/.test(b.textContent); }, null, 5000);
+    for (let i = 0; i < 3 && (await zoomOf(phone)) > 1; i++) await pinch(phone, cdp, 430, 180, 150, 20);
+    ok('A game page that is zoomed anyway says how to get back, and steps aside so a pinch zooms it back out', bar && (await zoomOf(phone)) === 1 && await waitFor(phone, () => !document.getElementById('nk-unzoom'), null, 5000), 'zoom ' + await zoomOf(phone));
+  }
 
   // ---- leaving ----
   await friends[3].context().close();

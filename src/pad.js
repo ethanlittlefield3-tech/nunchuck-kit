@@ -8,6 +8,7 @@ import { CONFIG, QS } from './kit/config.js';
 import { Net } from './kit/net.js';
 import { LOGO_SVG } from './kit/splash.js';
 import { stick } from './kit/input.js';
+import { noZoom } from './kit/nozoom.js';
 
 const COLORS = CONFIG.colors;
 const hex = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
@@ -121,7 +122,7 @@ function letGo() { S.mx = S.my = S.lx = S.ly = 0; held.clear(); document.querySe
 // A change goes out at once (66 times a second at most). With nothing new the phone repeats itself 10 times a second:
 // "still here", which is also how the host knows this phone has not dropped (see STALE in kit/couch.js).
 setInterval(() => { const dt = performance.now() - lastSend; if (sig() !== lastSent ? dt >= 15 : dt > 100) send(); }, 16);
-window.PAD = { S, send, held, get net() { return net; }, uid }; // for the headless test
+window.PAD = { S, send, held, get net() { return net; }, uid, get zoomed() { return !!zoom && zoom.zoomed; } }; // for the headless test
 
 // ----- keep the phone awake and full screen while it is a controller -----
 let lock = null;
@@ -129,4 +130,14 @@ async function wake() { try { if ('wakeLock' in navigator && !lock) { lock = awa
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('playing')) wake(); });
 function fullscreen() { if (QS.get('nofs')) return; try { const el = document.documentElement, p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : null; if (p && p.catch) p.catch(() => { }); } catch { } }
 addEventListener('contextmenu', e => e.preventDefault());
+// No zoom by accident: to the browser, mashing a button is a double tap and two thumbs moving apart are a pinch (see
+// kit/nozoom.js). If the page is zoomed anyway it says so, and a tap on that bar opens the page afresh, the one thing
+// that always resets the zoom (a plain reload brings the zoom back). A phone that was playing joins again at once, as
+// the same player: same browser id, same saved name, and the room goes along in the address.
+const zoom = noZoom({ surface: '.zone, #pbtns', reset: () => {
+  const u = new URL(location.href), code = (net && net.code) || $('pjcode').value.trim().toUpperCase(); save();
+  if (code) u.searchParams.set('room', code);
+  if (code && document.body.classList.contains('playing')) u.searchParams.set('autojoin', '1');
+  u.searchParams.set('z', Date.now().toString(36)); location.replace(u.href);
+} });
 if (QS.get('autojoin') && QS.get('room')) join();

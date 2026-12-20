@@ -10,6 +10,7 @@ What's inside, each in `src/kit/`:
 | `physics.js` | Rapier physics at a fixed 60 Hz: static level boxes and meshes, crates and balls, a walking character (stairs, slopes, pushing), ray casts |
 | `input.js` | One set of actions for keyboard and mouse (pointer lock), Xbox controller (deadzones, curves, rumble) and touch (floating stick, drag to look, buttons). Prompts that switch with the device. Controller navigation in menus |
 | `quality.js` | Auto / Low / Medium / High with pixel-ratio caps, a pixel budget for big screens (a 4K TV is not drawn at 4K) and an auto mode that steps down and back up (`autoq.js`), saved per game, `instanced()` and `mergeStatic()` to cut draw calls, and an fps / draw-call meter (F3 or `?stats=1`) |
+| `nozoom.js` | No zoom by accident on a phone. To a phone's browser a button tapped twice is a double tap and two thumbs moving apart are a pinch, and an iPhone ignores what a page says about zooming (`user-scalable=no`, and `touch-action` in several places). `noZoom({ surface })` refuses those gestures by the touch events themselves: sticks and touch buttons (the `surface` selector) outright, and anywhere else the second finger and the second of two quick taps, whose tap it passes on as a click, so every tap still counts once. A page that is zoomed anyway steps aside and says so in a bar across the top: a pinch zooms back out, and with `reset` a tap on the bar calls it (the phone controller opens its page afresh, the one thing that always resets the zoom). Already on in the game page and in `pad.html` |
 | `lobby.js` | Name and color, solo, host, join, copy or share invite link, player list, start, fullscreen, landscape lock on Android and a "turn your phone" screen on iPhone |
 | `splash.js` | The Nunchuck Studios splash, brand Option 12 "Volt in ember" |
 | `ui.js` | The studio's shared screens: Settings (quality, field of view, mouse and controller look speed, invert look, volume, HUD size, screen shake, saved per browser), HUD pieces (bars for health or heat, a compass with markers, a kill/event feed, a round clock, a hit-marker crosshair, prompts that show the right key, button or touch label), the results screen with an MVP card, and toasts. Mouse, touch and controller all work on every screen |
@@ -32,7 +33,7 @@ What's inside, each in `src/kit/`:
 npm install            # once
 npm run dev            # http://localhost:8080, rebuilds on save. Add ?net=local to play a room across tabs with no internet
 npm run build          # dist/index.html (the game, one file), dist/viewer.html (asset browser) + dist/assets/
-npm test               # the rules that need no browser (tests/logic.test.mjs), build, then a headless room of 7: 4 keyboard players, 1 controller, 1 phone, an 8th turned away, pause and settings, scoring, results and Play again (23 checks)
+npm test               # the rules that need no browser (tests/logic.test.mjs), build, then a headless room of 7: 4 keyboard players, 1 controller, 1 phone, an 8th turned away, pause and settings, scoring, results and Play again, two thumbs that must not zoom the phone's page (25 checks)
 ```
 
 `npm test` needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium` on your own machine). It writes screenshots to `tests/out/`.
@@ -78,7 +79,7 @@ couch.status(id, { msg: 'Score 3', hp: 0.6 }) // the phone's top bar, at most 5 
 couch.vibrate(id, 40)                 // buzzes Android phones; iPhone browsers can't vibrate
 ```
 
-Phones never get the game's snapshots. Only the host talks to them, through `couch.js`. The sample game shows the whole loop, and `tests/couch.mjs` checks it: a TV and two phones join, walk and shove, then the connection goes wrong (a phone's page loads again, the same phone opens the link twice, the TV's page freezes for seconds with a thumb on a button, a phone goes quiet, the TV's page loads again, the TV's tab is hidden).
+Phones never get the game's snapshots. Only the host talks to them, through `couch.js`. The sample game shows the whole loop, and `tests/couch.mjs` checks it: a TV and two phones join, walk and shove, then the connection goes wrong (a phone's page loads again, the same phone opens the link twice, the TV's page freezes for seconds with a thumb on a button, a phone goes quiet, the TV's page loads again, the TV's tab is hidden), and a phone's browser that ignores the page's zoom settings, as an iPhone's does (quick taps, a pinch, a page that is zoomed anyway and the way back).
 
 ### Screens and HUD
 

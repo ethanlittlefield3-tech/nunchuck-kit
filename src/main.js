@@ -9,6 +9,7 @@ import { createCouch } from './kit/couch.js';
 import { splash } from './kit/splash.js';
 import { createSettings, createHud } from './kit/ui.js';
 import { setVolume, sfx, libSound } from './kit/audio.js';
+import { noZoom } from './kit/nozoom.js';
 import { createGame, ACTIONS } from './game.js';
 
 const canvas = document.getElementById('cv');
@@ -25,6 +26,11 @@ const hud = createHud(input);
 if (!TEST) for (const [n, f] of [['click', 'click_002'], ['back', 'back_001'], ['ding', 'confirmation_002'], ['buzz', 'error_004']]) libSound(n, `kenney-interface/${f}.ogg`).catch(() => { });
 // a soft click on every button, for mouse, touch and controller alike
 addEventListener('click', e => { if (e.target.closest('button')) sfx('click', 0.5); }, true);
+
+// No zoom by accident on a phone or tablet: a button tapped twice is a double tap to the browser and two thumbs moving
+// apart are a pinch, and an iPhone ignores what the page says about either (see kit/nozoom.js). The sticks and the
+// touch buttons are refused outright; every other tap still counts once. A page that is zoomed anyway says how to get back.
+noZoom({ surface: '#nk-touch .zone, #nk-touch .tb' });
 
 const fit = () => { const w = innerWidth, h = innerHeight; quality.fit(); renderer.setSize(w, h, false); game && game.resize(w, h); }; // (the picture's pixel budget depends on the window's size)
 addEventListener('resize', fit);

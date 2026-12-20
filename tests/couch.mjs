@@ -40,6 +40,20 @@ async function open(name, url, ctxOpts = {}, init = null) {
   await page.goto(url, { timeout: 60000 * SLOW }); return page;
 }
 const waitFor = async (page, fn, arg, ms = 45000) => { try { await page.waitForFunction(fn, arg, { timeout: ms * SLOW, polling: 200 }); return true; } catch { return false; } };
+// ----- zoom on a phone (see src/kit/nozoom.js) -----
+const zoomOf = p => p.evaluate(() => Math.round(document.documentElement.clientWidth / visualViewport.width * 100) / 100);
+// a browser that ignores what the page asks for, as Safari does on an iPhone: no scale limits, no touch-action
+const likeSafari = async p => { await p.evaluate(() => { document.querySelector('meta[name=viewport]').content = 'width=device-width,initial-scale=1'; const s = document.createElement('style'); s.textContent = '*{touch-action:auto!important}'; document.head.appendChild(s); }); await drawn(p); };
+const touch = (cdp, type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+// what the fingers did reaches the page's own numbers with its next frame: wait for two of them, however slowly the machine draws
+const drawn = async p => { await p.waitForTimeout(350); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))); };
+// two real fingers on a line through x, y, from d0 to d1 px from the middle (apart, or together)
+const pinch = async (p, cdp, x, y, d0, d1) => {
+  const pts = d => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }];
+  await touch(cdp, 'touchStart', pts(d0)); for (let i = 1; i <= 12; i++) { await touch(cdp, 'touchMove', pts(d0 + (d1 - d0) * i / 12)); await p.waitForTimeout(16); }
+  await touch(cdp, 'touchEnd', []); await drawn(p);
+};
+const quickTaps = async (p, x, y, n) => { for (let i = 0; i < n; i++) { await p.touchscreen.tap(x, y); await p.waitForTimeout(70); } };
 const phonePos = (host, name) => host.evaluate(n => { const p = [...KIT.net.players.values()].find(p => p.name === n); const P = p && KIT.game.players.get(p.id); return P && P.last ? [P.last.x, P.last.z] : null; }, name);
 
 try {
@@ -89,6 +103,39 @@ try {
   // ----- the connection going wrong -----
   const inMatch = n => waitFor(tv, n => [...KIT.net.players.values()].filter(p => p.pad).length === n && [...KIT.game.players.values()].filter(P => P.ch).length === n, n);
   const playing = p => waitFor(p, () => document.body.classList.contains('playing') && !document.body.classList.contains('lost') && !!PAD.net && PAD.net.online);
+  // ----- no zoom by accident on a phone -----
+  // Mashing a button is a double tap to the phone's browser and two thumbs moving apart are a pinch. An iPhone's browser
+  // ignores what the page says about that, so the page refuses the gestures itself (src/kit/nozoom.js).
+  {
+    const ph = p2, cdp = await ph.context().newCDPSession(ph), mid = async sel => { const b = await ph.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const [bx, by] = await mid('#pbtns button[data-i="0"]'), [sx, sy] = await mid('#zl'), c0 = await ph.evaluate(() => PAD.S.c[0]);
+    await quickTaps(ph, bx, by, 4);
+    ok('Four quick taps on a phone\'s button are four presses', await waitFor(ph, c => ((PAD.S.c[0] - c) & 255) === 4, c0, 3000), ((await ph.evaluate(() => PAD.S.c[0])) - c0) + ' presses');
+    await likeSafari(ph);
+    const [tx, ty] = await mid('#pbar'); await pinch(ph, cdp, tx, ty, 20, 120);
+    ok('Two fingers moving apart do not zoom the phone page, even in a browser that ignores the page\'s settings as an iPhone does', (await zoomOf(ph)) === 1, 'zoom ' + await zoomOf(ph));
+    await touch(cdp, 'touchStart', [{ x: sx, y: sy, id: 1 }]); await touch(cdp, 'touchStart', [{ x: sx, y: sy, id: 1 }, { x: bx, y: by, id: 2 }]);
+    for (let i = 1; i <= 10; i++) { await touch(cdp, 'touchMove', [{ x: sx - i * 5, y: sy + i * 3, id: 1 }, { x: bx, y: by, id: 2 }]); await ph.waitForTimeout(16); }
+    const both = await waitFor(ph, () => PAD.S.mx < -0.5 && PAD.held.size === 1, null, 3000), was = await ph.evaluate(() => PAD.S.mx + ' ' + PAD.held.size);
+    await touch(cdp, 'touchEnd', []); await drawn(ph);
+    ok('...nor a thumb on the stick and a thumb on a button moving apart, and both keep working', both && (await zoomOf(ph)) === 1, `zoom ${await zoomOf(ph)}, stick and buttons held: ${was}`);
+    // zoomed anyway: a pinch the page never sees as touches
+    await cdp.send('Input.synthesizePinchGesture', { x: 190, y: 300, scaleFactor: 2, relativeSpeed: 800 });
+    const bar = await waitFor(ph, () => PAD.zoomed && !!document.getElementById('nk-unzoom'), null, 5000);
+    const geo = await ph.evaluate(() => { const b = document.getElementById('nk-unzoom'), r = b && b.getBoundingClientRect(), v = visualViewport; return r && { bar: [r.left, r.top, r.right, r.bottom].map(Math.round), shows: [v.offsetLeft, v.offsetTop, v.offsetLeft + v.width, v.offsetTop + v.height].map(Math.round), text: b.textContent }; });
+    ok('A phone page that is zoomed anyway says so, in a bar across the top of what shows', bar && !!geo && [0, 1, 2].every(i => Math.abs(geo.bar[i] - geo.shows[i]) <= 1) && geo.bar[3] < geo.shows[3] && /Zoomed in/.test(geo.text), JSON.stringify(geo));
+    await ph.screenshot({ path: 'tests/out/couch-phone-zoomed.png' });
+    await ph.evaluate(() => { window.__fits = 0; addEventListener('resize', () => window.__fits++); });
+    for (let i = 0; i < 3 && (await zoomOf(ph)) > 1; i++) await pinch(ph, cdp, 195, 300, 90, 15);
+    ok('...and steps aside, so two fingers moving together zoom it back out (the buttons used to block that)', (await zoomOf(ph)) === 1 && await waitFor(ph, () => !PAD.zoomed && !document.getElementById('nk-unzoom'), null, 5000), 'zoom ' + await zoomOf(ph));
+    ok('...and then tells the page to fit itself again', await waitFor(ph, () => window.__fits > 0, null, 3000));
+    await cdp.send('Input.synthesizePinchGesture', { x: 190, y: 300, scaleFactor: 1.7, relativeSpeed: 800 }); await waitFor(ph, () => !!document.getElementById('nk-unzoom'), null, 5000);
+    const before = ph.url(), at = await ph.evaluate(() => { const b = document.getElementById('nk-unzoom').getBoundingClientRect(), v = visualViewport; return [(b.left + b.width / 2 - v.offsetLeft) * v.scale, (b.top + b.height / 2 - v.offsetTop) * v.scale]; });
+    await ph.touchscreen.tap(at[0], at[1]);
+    const fresh = await waitFor(ph, u => location.href !== u && document.body.classList.contains('playing') && !document.body.classList.contains('lost') && document.querySelectorAll('#pbtns button').length === 3, before, 20000);
+    ok('A tap on the bar opens the phone page afresh, the one thing that always resets the zoom', fresh && (await zoomOf(ph)) === 1, 'zoom ' + await zoomOf(ph));
+    ok('...and the phone is the same player in the match', await playing(ph) && await inMatch(2) && await tv.evaluate(() => [...KIT.net.players.values()].filter(p => p.name === 'Pocket').length === 1), await tv.evaluate(() => [...KIT.net.players.values()].map(p => p.name).join()));
+  }
   // a phone whose page loads again (a pull to refresh, the browser threw the page out) is the same player
   await p1.reload();
   ok('A phone that reloads its page is back by itself: still two phones in the match, one of them Thumbs', await playing(p1) && await inMatch(2) && await tv.evaluate(() => [...KIT.net.players.values()].filter(p => p.name === 'Thumbs').length === 1));
