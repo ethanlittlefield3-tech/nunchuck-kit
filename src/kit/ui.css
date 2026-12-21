@@ -7,7 +7,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .hide { display: none !important; }
 button, select, input { font: inherit; color: var(--ink); }
 button { background: #1A2620; border: 2px solid var(--line); border-radius: 10px; padding: 10px 16px; min-height: 44px; cursor: pointer; letter-spacing: .04em; }
-button:hover:not(:disabled) { border-color: var(--ember); }
+@media (hover: hover) { button:hover:not(:disabled) { border-color: var(--ember); } } /* only where there is a pointer that hovers: a phone keeps :hover on whatever was tapped last, and an ember edge stuck on a tapped colour or option reads as a pick */
 button:disabled { opacity: .45; cursor: default; }
 button.nk-main { background: var(--ember); border-color: var(--ember); color: #1A0D05; font-weight: 700; }
 input, select { background: #0A100D; border: 2px solid var(--line); border-radius: 10px; padding: 9px 12px; min-height: 44px; }
