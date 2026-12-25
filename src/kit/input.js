@@ -20,7 +20,7 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
   const I = {
     actions, device: IS_TOUCH ? 'touch' : 'kbm', move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, sens, padSens, invertY,
     enabled: true, locked: false, padIndex: -1, padName: '',
-    _keys: new Set(), _tap: new Set(), _mouse: new Set(), _mtap: new Set(), _touch: new Set(), _now: new Set(), _prev: new Set(),
+    _keys: new Set(), _tap: new Set(), _mouse: new Set(), _mtap: new Set(), _touch: new Set(), _ttap: new Set(), _now: new Set(), _prev: new Set(),
     _mdx: 0, _mdy: 0, _tdx: 0, _tdy: 0, _tmove: { x: 0, y: 0 }, _trig: {}, _padPrev: [], _menu: null, _foc: null, _nav: '', _navT: 0, _listeners: [],
   };
   const setDevice = d => { if (I.device === d) return; I.device = d; document.body.dataset.device = d; I._listeners.forEach(f => f(d)); };
@@ -61,6 +61,7 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
 
   // ----- each frame -----
   I.update = dt => {
+    const shut = I._shut && !I._menu && I.enabled; // (asked at the top: a controller's button closes the menu half way down this step, before its actions are read)
     I._prev = I._now; I._now = new Set(); let mx = 0, my = 0, lx = 0, ly = 0;
     // keyboard and mouse
     // a key or button pressed and let go between two frames still counts for one frame (slow devices, quick taps)
@@ -71,9 +72,9 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
     for (const [name, a] of Object.entries(actions)) {
       if (a.keys && a.keys.some(k)) I._now.add(name);
       if (a.mouse !== undefined && (I._mouse.has(a.mouse) || I._mtap.has(a.mouse))) I._now.add(name);
-      if (I._touch.has(name)) I._now.add(name);
+      if (I._touch.has(name) || I._ttap.has(name)) I._now.add(name);
     }
-    I._tap.clear(); I._mtap.clear();
+    I._tap.clear(); I._mtap.clear(); I._ttap.clear();
     // touch
     mx += I._tmove.x; my += I._tmove.y; lx += I._tdx * 0.006 * I.sens; ly += I._tdy * 0.006 * I.sens * (I.invertY ? -1 : 1); I._tdx = I._tdy = 0;
     // controller
@@ -98,8 +99,13 @@ export function createInput(canvas, { actions = {}, sens = 1, padSens = 1, inver
     } else if (I.padIndex >= 0) I.padIndex = -1;
     const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
     I.move.x = mx; I.move.y = my; I.look.x = lx; I.look.y = ly;
+    // What is still held as the pause menu closes (the Esc, Menu, A or B that closed it) is no press in the game:
+    // Esc opened the menu again on the next step, B pressed use, A jumped. It counts again once it was let go.
+    if (shut) { I._shut = false; I._held = new Set(I._now); }
+    if (I._held) { for (const n of [...I._held]) if (!I._now.has(n)) I._held.delete(n); for (const n of I._held) I._now.delete(n); if (!I._held.size) I._held = null; }
     if (!I.enabled) { I.move.x = I.move.y = I.look.x = I.look.y = 0; I._now.clear(); }
   };
+  I.hush = () => { I._shut = true; };
   I.down = a => I._now.has(a);
   I.pressed = a => I._now.has(a) && !I._prev.has(a);
   I.released = a => !I._now.has(a) && I._prev.has(a);
@@ -141,7 +147,7 @@ function buildTouch(I, actions, setDevice) {
   for (const [name, a] of Object.entries(actions)) {
     if (!a.touch) continue; const b = document.createElement('button'); b.className = 'tb'; b.textContent = a.touch; b.dataset.act = name; btns.appendChild(b);
     // a button pressed and then dragged keeps looking around: fire while aiming with one thumb
-    b.addEventListener('pointerdown', e => { e.preventDefault(); setDevice('touch'); I._touch.add(name); b.classList.add('dn'); b.setPointerCapture(e.pointerId); b._x = e.clientX; b._y = e.clientY; });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); setDevice('touch'); I._touch.add(name); I._ttap.add(name); b.classList.add('dn'); b.setPointerCapture(e.pointerId); b._x = e.clientX; b._y = e.clientY; });
     b.addEventListener('pointermove', e => { if (!b.classList.contains('dn') || !a.drag) return; I._tdx += e.clientX - b._x; I._tdy += e.clientY - b._y; b._x = e.clientX; b._y = e.clientY; });
     const up = () => { I._touch.delete(name); b.classList.remove('dn'); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
   }

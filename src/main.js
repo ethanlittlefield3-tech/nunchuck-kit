@@ -37,7 +37,7 @@ addEventListener('resize', fit);
 
 // pause: Esc or the Menu button. The match keeps running for everyone else.
 const pause = document.getElementById('nk-pause');
-const setPause = on => { pause.classList.toggle('hide', !on); input.menu(on ? pause : null); input.enabled = !on; input.showTouch(!on); if (on) input.unlockPointer(); };
+const setPause = on => { pause.classList.toggle('hide', !on); input.menu(on ? pause : null); input.enabled = !on; input.showTouch(!on); if (on) input.unlockPointer(); else input.hush(); };
 document.getElementById('nk-resume').onclick = () => { setPause(false); input.lockPointer(); };
 document.getElementById('nk-psettings').onclick = () => settings.open(pause);
 document.getElementById('nk-quit').onclick = () => { net.leave(); location.href = location.pathname; };

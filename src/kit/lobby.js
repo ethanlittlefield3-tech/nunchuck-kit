@@ -10,7 +10,8 @@ const hex = c => '#' + c.toString(16).padStart(6, '0');
 
 export function createLobby({ net, input, settings, onStart, onLeave }) {
   const saved = JSON.parse(localStorage.getItem('nk-me') || '{}');
-  const me = { name: QS.get('name') || saved.name || 'Player' + Math.floor(Math.random() * 90 + 10), color: saved.color ?? COLORS[Math.floor(Math.random() * COLORS.length)] };
+  // (a colour under 16 is none: AE's phone page once wrote its own colour, a place in a list, into this key that every studio game shares, and its friends turned up black here)
+  const me = { name: QS.get('name') || saved.name || 'Player' + Math.floor(Math.random() * 90 + 10), color: (saved.color > 15 ? saved.color : null) ?? COLORS[Math.floor(Math.random() * COLORS.length)] };
   const save = () => localStorage.setItem('nk-me', JSON.stringify(me));
   const root = document.createElement('div'); root.id = 'nk-lobby';
   root.innerHTML = `

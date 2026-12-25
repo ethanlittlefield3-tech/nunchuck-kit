@@ -106,3 +106,17 @@ test('zoom: how far a page is zoomed in is its width over the width that shows',
   assert.ok(zoomOf(390, 389) < ZOOMED && zoomOf(320, 319.4) < ZOOMED, 'a pixel of rounding does not');
   assert.equal(zoomOf(390, 0), 1, 'a browser that gives no width is not called zoomed');
 });
+
+// ----- a remark must not hide code (tools/remarks.mjs, which the build runs over src, tests and tools) -----
+const { hidden, check } = await import('../tools/remarks.mjs');
+test('remarks: code typed behind a // on the same line is found, because it no longer runs', () => {
+  assert.equal(hidden('gun.load(n); // (fuller as the table empties) gun.empty();').length, 1, 'a statement behind the remark');
+  assert.equal(hidden('if (a) { b(); } // (why) c = 1; }').length, 1, 'and one that takes the closing bracket with it');
+  assert.deepEqual(hidden('a();\nb(); // why c();\nd();').map(h => h[0]), [2], 'with the line it is on');
+});
+test('remarks: an ordinary remark is left alone', () => {
+  for (const ok of ['a(); // why', '// b();', 'x = 1; // see foo()', 'a(); // one; two', 'const u = "http://x.y/z;"; f();', 'const r = /\\/\\//.test(s); go();', 'f(); /* g(); */ h();', 'x = a / b; // half; of it'])
+    assert.equal(hidden(ok).length, 0, ok);
+});
+test('remarks: no line of the kit, its tests or its tools hides code behind a remark', () => assert.deepEqual(check(), []));
+

@@ -81,7 +81,8 @@ export function createHud(input) {
     const deg = ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
     if (!strip._built) { strip._built = true; let h = ''; for (let rep = -1; rep <= 1; rep++) for (let d = 0; d < 360; d += 15) { const x = (d + rep * W) * PX, n = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[d]; h += `<b style="left:${x}px" class="${n ? 'c' : d % 45 ? '' : 'm'}">${n || (d % 45 ? '' : d)}</b>`; } strip.innerHTML = h + '<div class="mk"></div>'; }
     strip.style.transform = `translateX(${-deg * PX}px)`;
-    const mk = strip.querySelector('.mk'); mk.innerHTML = marks.map(m => { const d = ((-m.yaw * 180 / Math.PI) % 360 + 360) % 360; let rel = d; if (rel - deg > 180) rel -= 360; if (deg - rel > 180) rel += 360; return `<em style="left:${rel * PX}px;--c:${hex(m.color || '#ff6a2b')}" title="${esc(m.label || '')}"></em>`; }).join('');
+    // (written into the page only when it changed: every frame, it made the browser lay the strip out again sixty times a second)
+    const mh = marks.map(m => { const d = ((-m.yaw * 180 / Math.PI) % 360 + 360) % 360; let rel = d; if (rel - deg > 180) rel -= 360; if (deg - rel > 180) rel += 360; return `<em style="left:${rel * PX}px;--c:${hex(m.color || '#ff6a2b')}" title="${esc(m.label || '')}"></em>`; }).join(''); if (mh !== strip._mk) { strip._mk = mh; strip.querySelector('.mk').innerHTML = mh; }
   };
   // kill feed / event feed: newest on top, fades after 5 s, at most 5
   H.feed = html => { const d = el(`<div>${html}</div>`); feed.prepend(d); while (feed.children.length > 5) feed.lastChild.remove(); setTimeout(() => d.classList.add('out'), 4500); setTimeout(() => d.remove(), 5200); };

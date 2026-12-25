@@ -19,7 +19,8 @@ let saved = {}; try { saved = JSON.parse(mem('nk-me') || '{}') || {}; } catch { 
 // uid: this browser's own id. The host gives a page with a known uid the place of the page that had it before,
 // so a phone that drops and joins again is the same player, and a full room never refuses one of its own.
 let uid = mem('nk-uid'); if (!uid || QS.get('newuid')) { uid = Math.random().toString(36).slice(2, 12); if (!QS.get('newuid')) mem('nk-uid', uid); }
-const me = { name: QS.get('name') || saved.name || 'Phone' + Math.floor(Math.random() * 90 + 10), color: saved.color ?? COLORS[Math.floor(Math.random() * COLORS.length)], pad: true, uid };
+// (a colour under 16 is none: AE's phone page once wrote its own colour, a place in a list, into this key that every studio game shares, and its friends turned up black here)
+const me = { name: QS.get('name') || saved.name || 'Phone' + Math.floor(Math.random() * 90 + 10), color: (saved.color > 15 ? saved.color : null) ?? COLORS[Math.floor(Math.random() * COLORS.length)], pad: true, uid };
 const save = () => mem('nk-me', JSON.stringify({ name: me.name, color: me.color }));
 let net = null;
 
