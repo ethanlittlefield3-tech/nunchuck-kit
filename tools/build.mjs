@@ -2,9 +2,11 @@
 // dist/index.html, and copy assets/ beside it. Also viewer.html (the asset browser) and pad.html (a phone as a controller). Usage: node tools/build.mjs [--dev]
 import * as esbuild from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync } from 'node:fs';
+import { check } from './remarks.mjs';
 const dev = process.argv.includes('--dev');
 const PAGES = [['src/main.js', 'src/shell.html', 'index.html'], ['src/viewer.js', 'src/viewer.html', 'viewer.html'], ['src/pad.js', 'src/pad.html', 'pad.html']];
 export async function build() {
+  const hid = check(); if (hid.length) throw new Error(`a remark hides code: the rest of its line does not run (see tools/remarks.mjs)\n  ${hid.join('\n  ')}`);
   const css = readFileSync('src/kit/ui.css', 'utf8');
   const title = (readFileSync('src/kit/config.js', 'utf8').match(/title:\s*'([^']+)'/) || [])[1] || 'Nunchuck Studios';
   mkdirSync('dist', { recursive: true }); let main = 0;
